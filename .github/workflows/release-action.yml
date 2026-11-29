@@ -32,3 +32,4 @@ jobs:
           git tag --force "${GITHUB_REF_NAME}"
           git tag --force "${GITHUB_REF_NAME%%.*}"
           git push --force origin "refs/tags/${GITHUB_REF_NAME}" "refs/tags/${GITHUB_REF_NAME%%.*}"
+          echo "Pin the action with \`${GITHUB_REPOSITORY}/action@$(git rev-parse HEAD) # ${GITHUB_REF_NAME}\`" >> "$GITHUB_STEP_SUMMARY"
