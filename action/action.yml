@@ -29,6 +29,9 @@ inputs:
   signing-key:
     description: Secret key (S...) of one signer of the account, from a GitHub secret. The transaction is signed with it, so a human only adds the remaining signature. The action refuses a key that is not a signer or that reaches the threshold alone.
     default: ''
+  allowed-refs:
+    description: 'Tags or branches that may propose a transaction, as full refs separated by commas or new lines. Example: refs/tags/v* or refs/heads/main. A single star stays inside one name and a double star crosses slashes. The action refuses to run from any other ref. Empty allows every ref.'
+    default: ''
   comment:
     description: Where to post the link, pr, commit or none. The job summary is always written.
     default: none

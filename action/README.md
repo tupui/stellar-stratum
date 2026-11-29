@@ -24,6 +24,13 @@ Upload the new code the same way, then run the contract's upgrade function with 
 example assumes an `upgrade` function that takes the new WASM hash. See
 [`examples/upgrade.yml`](examples/upgrade.yml).
 
+## Choose where it can run
+
+The trigger is up to your team and lives in your workflow, for example a pushed tag or a branch. To stop anyone
+from proposing a transaction from another ref, for example a manual run on a feature branch, list the refs that
+may do it in `allowed-refs`, such as `refs/tags/v*` or `refs/heads/main`. The action refuses to run from any other
+ref before it stores anything.
+
 ## Let the CI sign its half
 
 Add a `signing-key` (the secret key of one signer, kept in a GitHub secret) and the transaction is already

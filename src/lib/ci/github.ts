@@ -18,6 +18,22 @@ const required = (env: NodeJS.ProcessEnv, name: string): string => {
   return value;
 };
 
+const globToRegExp = (pattern: string) =>
+  new RegExp(
+    `^${pattern
+      .split('**')
+      .map((part) => part.split('*').map((text) => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*'))
+      .join('.*')}$`,
+  );
+
+/** Refuses a run whose ref is not one of the allowed refs. An empty list allows every ref. */
+export const checkRef = (allowedRefs: string, ref: string) => {
+  const allowed = allowedRefs.split(/[\n,]/).map((pattern) => pattern.trim()).filter(Boolean);
+  if (allowed.length && !allowed.some((pattern) => globToRegExp(pattern).test(ref))) {
+    throw new Error(`This run is for ${ref}, which is not one of the allowed refs: ${allowed.join(', ')}.`);
+  }
+};
+
 const argsOf = (input: Input): FormValues | undefined => (input('args') ? JSON.parse(input('args')) : undefined);
 
 export const readRequest = (input: Input): ProposeRequest => {
@@ -81,6 +97,7 @@ export const runAction = async (env: NodeJS.ProcessEnv) => {
   const token = input('github-token');
   if (comment !== 'none' && !token) throw new Error('A github-token is needed to comment.');
 
+  checkRef(input('allowed-refs'), required(env, 'GITHUB_REF'));
   const request = readRequest(input);
   const proposal = await proposeSigning(request);
   const message = messageOf(request, proposal);

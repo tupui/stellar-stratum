@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { messageOf, readRequest } from './github';
+import { checkRef, messageOf, readRequest } from './github';
 
 const inputs: Record<string, string> = {
   'source-account': 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7',
@@ -38,5 +38,34 @@ describe('messageOf', () => {
     const message = messageOf(request, { hash: 'abc', xdr: '', stored: false });
     expect(message).toContain('choose Import');
     expect(message).toContain('`abc`');
+  });
+});
+
+describe('checkRef', () => {
+  it('allows every ref when none are listed', () => {
+    expect(() => checkRef('', 'refs/heads/anything')).not.toThrow();
+  });
+
+  it('allows a tag that matches a pattern and a branch that is listed', () => {
+    expect(() => checkRef('refs/tags/v*', 'refs/tags/v1.2.0')).not.toThrow();
+    expect(() => checkRef('refs/tags/v*,refs/heads/main', 'refs/heads/main')).not.toThrow();
+  });
+
+  it('reads patterns separated by new lines', () => {
+    expect(() => checkRef('refs/heads/release\nrefs/tags/v*', 'refs/tags/v2')).not.toThrow();
+  });
+
+  it('refuses a ref that is not listed, such as a pull request or another branch', () => {
+    expect(() => checkRef('refs/tags/v*', 'refs/heads/main')).toThrow('not one of the allowed refs: refs/tags/v*');
+    expect(() => checkRef('refs/heads/main', 'refs/pull/7/merge')).toThrow('refs/pull/7/merge');
+  });
+
+  it('keeps a single star inside one name and lets a double star cross slashes', () => {
+    expect(() => checkRef('refs/heads/release/*', 'refs/heads/release/1.0/hotfix')).toThrow();
+    expect(() => checkRef('refs/heads/release/**', 'refs/heads/release/1.0/hotfix')).not.toThrow();
+  });
+
+  it('treats a dot in a pattern as a dot', () => {
+    expect(() => checkRef('refs/tags/v1.0', 'refs/tags/v1x0')).toThrow();
   });
 });
