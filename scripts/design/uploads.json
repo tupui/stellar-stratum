@@ -1,18 +1,34 @@
 {
-  "stylesheet": "/_blob/2b43586c818cc03790b7e3554e33fd9f",
+  "stylesheet": "/_blob/dd001866367dd7f35529852088679801",
   "fonts": {
-    "inter": "/_blob/4f1c7368f908bf450ac2afe872e92fe2",
-    "mono": "/_blob/0f1153e5569f9f1651d7acdb30162a27"
+    "chivo400": "/_blob/1ccb31a947af59996c4cbe7d99286e41",
+    "chivo600": "/_blob/424eac83313288811dcaf4990a1fac9c",
+    "mono400": "/_blob/c601e17d9a94ded834520d911d408ec6",
+    "mono500": "/_blob/b3def1f0eef307707928a544a7d73ca0",
+    "jersey": "/_blob/51d199b67a098fb8859578975d8a60d1"
   },
   "images": {
     "/xlm-logo.png": "/_blob/076dea6bb96b4157f6783084dcc450d3",
     "/ledger-logo.png": "/_blob/71dae41f16d7167150bc827eeab60b70",
-    "/src/assets/refractor-favicon.ico": "/_blob/371262c418bf40afe1eba9ac108201c9"
+    "/src/assets/refractor-favicon.ico": "/_blob/371262c418bf40afe1eba9ac108201c9",
+    "/brand/summit-phone.svg": "/_blob/70c1579e623c81071d1389bcc3aa1ff2",
+    "/brand/summit-desktop.svg": "/_blob/e1803cb0914f05efe1447d96a920ae9f"
   },
   "data": {
     "9712a75efa": "/_blob/111eea26ce5855ef43e7fd958f2ac070",
     "764b8e9d18": "/_blob/b6882dc7cc15fcce457bc52539e49f33",
     "f2f6d9c33a": "/_blob/6fe38ec6050f757fa277f5189f0a6276",
-    "c2c295a23c": "/_blob/c71d238fa9ea38786f28832459883d35"
+    "c2c295a23c": "/_blob/c71d238fa9ea38786f28832459883d35",
+    "c8d2189112": "/_blob/ab093de58dc5dc3621443bebfa8cc93e",
+    "bb3c5876d9": "/_blob/bce69b4b9ea916c5350ee96f94f5cb0c",
+    "69435b4ca5": "/_blob/f7cada2983ee39efa7faca034016961b",
+    "705d33bb06": "/_blob/ceb38f4674b9e12df5dea6f7224e4b88",
+    "e12f1b08f4": "/_blob/2c1cddef9ac4d9383172f410b5cde0d6",
+    "81f66e2982": "/_blob/4ad9fef1439ee266cdddb80f422745d3",
+    "fc29af0e08": "/_blob/e5db07f18491305b85967b9d04047ef1",
+    "3e0213f2ef": "/_blob/4db47e80698a1ef4ea147208f09eb602",
+    "2566428920": "/_blob/b4bc3b743163532df6a004013618b749",
+    "5a58e58ece": "/_blob/b734e158ecd2f5d6cbb30a3658c2e6d7",
+    "b16f4781a4": "/_blob/da81ff7dfaa48f57c0779949dfda481a"
   }
 }

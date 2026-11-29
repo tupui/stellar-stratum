@@ -1,17 +1,33 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Camera, Upload, X, RotateCcw } from 'lucide-react';
+import { AlertCircle, Upload, X, RotateCcw } from 'lucide-react';
+import { Spinner } from '@/components/brand/Mark';
 import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser';
 import { DecodeHintType, BarcodeFormat } from '@zxing/library';
 import jsQR from 'jsqr';
 import { useToast } from '@/hooks/use-toast';
+import { SIGNATURE_SET_UR_TYPE, ENVELOPE_UR_TYPE } from '@/lib/airgap/payloads';
+import { encodeSinglePartUR, isMultipartUR, URAssembler } from '@/lib/airgap/ur';
+
+/** Why a scanned code was not used. The scanner shows it and keeps scanning. */
+export interface ScanRefusal {
+  title: string;
+  description: string;
+}
 
 interface QRScannerProps {
   isOpen: boolean;
   onClose: () => void;
-  onScan: (data: string) => void;
+  /**
+   * The text of the code. An animated QR arrives once complete, as a single-part UR. Return a
+   * refusal to keep the scanner open; return nothing and it closes.
+   */
+  onScan: (data: string) => ScanRefusal | void;
 }
+
+const receiving = (type: string) =>
+  type === ENVELOPE_UR_TYPE ? 'Receiving transaction' : type === SIGNATURE_SET_UR_TYPE ? 'Receiving signatures' : 'Receiving data';
 
 type CameraStatus = 'idle' | 'waiting' | 'scanning' | 'error';
 
@@ -24,7 +40,8 @@ const createReader = () => {
   const hints = new Map<DecodeHintType, unknown>();
   hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.QR_CODE]);
   hints.set(DecodeHintType.TRY_HARDER, true);
-  return new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 75 });
+  // An animated QR changes every 250 ms: read again soon after a success, not after the default 500 ms.
+  return new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 75, delayBetweenScanSuccess: 50 });
 };
 
 /** Best effort: a little zoom and continuous focus make small, dense QR codes readable. */
@@ -68,7 +85,14 @@ export const QRScanner = ({ isOpen, onClose, onScan }: QRScannerProps) => {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceIndex, setDeviceIndex] = useState(0);
   const [isProcessingImage, setIsProcessingImage] = useState(false);
+  const [progress, setProgress] = useState<{ type: string; percent: number } | null>(null);
+  const [notice, setNotice] = useState<ScanRefusal | null>(null);
   const { toast } = useToast();
+  const assembler = useRef(new URAssembler());
+  // The camera reads the same code many times a second: act on each text once.
+  const lastText = useRef('');
+  // An animated QR loops: once refused, it is not offered again when it completes again.
+  const refusedText = useRef('');
 
   // The camera must not restart when the parent re-renders with new callbacks.
   const callbacks = useRef({ onScan, onClose });
@@ -76,11 +100,38 @@ export const QRScanner = ({ isOpen, onClose, onScan }: QRScannerProps) => {
     callbacks.current = { onScan, onClose };
   });
 
-  const deliver = useCallback((text: string) => {
-    callbacks.current.onScan(text);
+  /** Handle one decoded code. True when the scan is over and the camera can stop. */
+  const handle = useCallback((raw: string): boolean => {
+    let text = raw.trim();
+    if (!text || text === lastText.current) return false;
+    lastText.current = text;
+
+    if (isMultipartUR(text)) {
+      const state = assembler.current.receive(text);
+      if (state.status === 'collecting') {
+        // A notice stays up: the code it explains keeps looping past the camera.
+        setProgress({ type: state.type, percent: state.percent });
+        return false;
+      }
+      setProgress(null);
+      if (state.status === 'failed') {
+        setNotice({ title: 'Animated QR code not read', description: state.reason });
+        return false;
+      }
+      text = encodeSinglePartUR(state.payload);
+      if (text === refusedText.current) return false;
+    }
+
+    const refusal = callbacks.current.onScan(text);
+    if (refusal) {
+      refusedText.current = text;
+      setNotice(refusal);
+      return false;
+    }
+    // No toast of our own: the toaster shows one at a time, and the caller says what the code did.
     callbacks.current.onClose();
-    toast({ title: 'QR Code Scanned', description: 'Successfully scanned QR code' });
-  }, [toast]);
+    return true;
+  }, []);
 
   // One camera session per open dialog (and per selected camera). Every exit path stops the
   // stream, including a close that happens while the permission prompt is still showing.
@@ -112,9 +163,10 @@ export const QRScanner = ({ isOpen, onClose, onScan }: QRScannerProps) => {
         };
         const started = await createReader().decodeFromConstraints(constraints, videoRef.current!, (result) => {
           if (!result || done) return;
-          done = true;
-          stop();
-          deliver(result.getText());
+          if (handle(result.getText())) {
+            done = true;
+            stop();
+          }
         });
         controls = started;
         if (done) {
@@ -127,7 +179,7 @@ export const QRScanner = ({ isOpen, onClose, onScan }: QRScannerProps) => {
         if (done) return;
         setStatus('error');
         toast({
-          title: 'Camera Error',
+          title: 'Camera error',
           description: 'Camera access denied or unavailable. Try switching camera or upload an image.',
           variant: 'destructive',
         });
@@ -138,8 +190,14 @@ export const QRScanner = ({ isOpen, onClose, onScan }: QRScannerProps) => {
       done = true;
       stop();
       setStatus('idle');
+      // The next scan starts from nothing: no parts of this animated QR, no notice.
+      assembler.current = new URAssembler();
+      lastText.current = '';
+      refusedText.current = '';
+      setProgress(null);
+      setNotice(null);
     };
-  }, [isOpen, deviceIndex, deliver, toast]);
+  }, [isOpen, deviceIndex, handle, toast]);
 
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -151,73 +209,108 @@ export const QRScanner = ({ isOpen, onClose, onScan }: QRScannerProps) => {
     fileReader.onload = async () => {
       const text = typeof fileReader.result === 'string' ? await decodeImage(fileReader.result) : null;
       setIsProcessingImage(false);
-      if (text) deliver(text);
-      else toast({ title: 'Scan Failed', description: 'No valid QR code found in the uploaded image', variant: 'destructive' });
+      lastText.current = '';
+      if (text) handle(text);
+      else toast({ title: 'Scan failed', description: 'No valid QR code found in the uploaded image', variant: 'destructive' });
     };
     fileReader.onerror = () => {
       setIsProcessingImage(false);
-      toast({ title: 'Upload Failed', description: 'Could not read the uploaded image file', variant: 'destructive' });
+      toast({ title: 'Upload failed', description: 'Could not read the uploaded image file', variant: 'destructive' });
     };
     fileReader.readAsDataURL(file);
   };
+
+  const pill = 'whitespace-nowrap border border-line-2 bg-ink px-3 py-1 text-[13px] font-semibold text-foreground';
+  // four solid corner brackets around where the code goes
+  const brackets = [
+    'left-6 top-6 border-l-2 border-t-2',
+    'right-6 top-6 border-r-2 border-t-2',
+    'bottom-6 left-6 border-b-2 border-l-2',
+    'bottom-6 right-6 border-b-2 border-r-2',
+  ];
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Camera className="w-5 h-5" />
-            Scan QR Code
-          </DialogTitle>
-          <DialogDescription>Position the QR code within the camera frame to scan it</DialogDescription>
+          <DialogTitle className="sec">Scan QR Code</DialogTitle>
+          <DialogDescription className="text-sm">Position the QR code within the camera frame to scan it</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          <div className="relative aspect-square bg-muted rounded-lg overflow-hidden">
-            <video ref={videoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
+        <div className="flex flex-col">
+          <div className="relative h-[280px] overflow-hidden border border-line-2 bg-ink sm:h-auto sm:aspect-square">
+            <video ref={videoRef} className="h-full w-full object-cover" autoPlay muted playsInline />
 
-            <div className="absolute inset-4 border-2 border-dashed border-primary/50 rounded-lg pointer-events-none">
-              <div className="absolute inset-0 flex items-center justify-center">
-                {status === 'waiting' && (
-                  <div className="bg-black/50 text-white px-3 py-1 rounded-full text-sm">Waiting for camera permission...</div>
-                )}
-                {status === 'scanning' && <div className="bg-black/50 text-white px-3 py-1 rounded-full text-sm">Scanning...</div>}
-                {status === 'error' && <div className="bg-black/50 text-white px-3 py-1 rounded-full text-sm">No camera available</div>}
-              </div>
+            <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+              {brackets.map((corner) => (
+                <i key={corner} className={`absolute size-8 border-foreground ${corner}`} />
+              ))}
+            </div>
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              {status === 'waiting' && <div className={pill}>Waiting for camera permission...</div>}
+              {status === 'scanning' && <div className={pill}>{progress ? 'Reading animated QR...' : 'Scanning...'}</div>}
+              {status === 'error' && <div className={pill}>No camera available</div>}
             </div>
 
             {devices.length > 1 && (
-              <div className="absolute top-2 right-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setDeviceIndex((i) => (i + 1) % devices.length)}
-                  className="bg-black/50 text-white hover:bg-black/70"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                </Button>
-              </div>
+              <Button
+                size="icon"
+                variant="outline"
+                onClick={() => setDeviceIndex((i) => (i + 1) % devices.length)}
+                aria-label="Switch camera"
+                className="absolute bottom-2 right-2 bg-ink"
+              >
+                <RotateCcw />
+              </Button>
             )}
           </div>
 
-          <div className="text-center">
-            <p className="text-sm text-muted-foreground mb-2">Or upload an image containing a QR code</p>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={handleImageUpload}
-              className="hidden"
-            />
-            <Button variant="outline" className="w-full" onClick={() => fileInputRef.current?.click()} disabled={isProcessingImage}>
-              <Upload className="w-4 h-4 mr-2" />
-              {isProcessingImage ? 'Processing...' : 'Upload Image'}
-            </Button>
-          </div>
+          {progress && (
+            <div className="mt-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-semibold">{receiving(progress.type)}</span>
+                <span className="tabular-nums text-muted-foreground">{progress.percent}%</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Animated QR received"
+                aria-valuenow={progress.percent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="h-2.5 overflow-hidden border border-line-2 bg-ink-3"
+              >
+                <div className="h-full bg-foreground transition-[width]" style={{ width: `${progress.percent}%` }} />
+              </div>
+              <p className="text-[13px] text-muted-foreground">Keep the camera on the code. Parts can be read in any order.</p>
+            </div>
+          )}
 
-          <div className="flex justify-end gap-2">
+          {notice && (
+            <div role="alert" className="notice red mt-3">
+              <AlertCircle className="mt-0.5 h-5 w-5" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">{notice.title}</p>
+                <p className="mt-1">{notice.description}</p>
+              </div>
+            </div>
+          )}
+
+          <p className="mb-2 mt-4 text-center text-[13px] text-muted-foreground">Or upload an image containing a QR code</p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={handleImageUpload}
+            className="hidden"
+          />
+          <Button variant="outline" className="w-full" onClick={() => fileInputRef.current?.click()} disabled={isProcessingImage}>
+            {isProcessingImage ? <Spinner /> : <Upload />}
+            {isProcessingImage ? 'Processing...' : 'Upload Image'}
+          </Button>
+
+          <div className="mt-3 flex justify-end">
             <Button variant="outline" onClick={onClose}>
-              <X className="w-4 h-4 mr-2" />
+              <X />
               Cancel
             </Button>
           </div>

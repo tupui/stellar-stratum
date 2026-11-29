@@ -9,7 +9,7 @@ chosen when connecting and carried by share links and QR codes.
 flowchart TD
   Landing[Landing page] --> Connect[Connect wallet]
   Connect --> Network{Mainnet or Testnet}
-  Network --> Wallet[Wallet: Freighter, xBull, Albedo, Lobstr, Ledger, Trezor, ...]
+  Network --> Wallet[Wallet: Varial, xBull, Albedo, Lobstr, Ledger, Trezor, ...]
   Network --> Manual[Enter an address: watch-only]
   Wallet --> Dashboard
   Manual --> Dashboard
@@ -27,7 +27,15 @@ network and current view, so any screen can be reloaded or shared.
   Circle's testnet USDC are shown at their Mainnet price.
 - **Activity**: payments, swaps, contract transfers and configuration changes, with filters and a
   balance chart. New transactions are picked up on refresh.
-- **Multisig**: signers, weights and thresholds, and **Edit configuration**.
+- **Multisig**: signers, weights and thresholds, and **Edit Configuration**, which asks first
+  (Proceed with Caution) because a wrong change can lock the account. The Multisig tab stays selected
+  while editing; it is also the way back.
+
+The account is a pill in the header with its short key. It opens the full key, **Copy public key**,
+**Share** (a link that reopens this account), **Open in explorer**, **Horizon endpoints** and, last,
+**Disconnect**: a menu under the pill on a computer, a sheet from the bottom on a phone. On a computer
+the tabs and **New Transaction** are in the header too. On a phone the tabs are a bar at the bottom,
+with **Create** beside them to open the transaction builder.
 
 ## Build a transaction
 
@@ -61,9 +69,13 @@ flowchart TD
   (`replace`) is refused.
 - **Transactions are valid for 24 hours**, so co-signers have time to sign.
 
+Once a transaction is built or imported, the page goes to its review, which comes first; the builder
+folds to one row below it and opens again with its chevron. On a phone the screen's main action sits in
+a bar at the bottom, and dialogs open from the bottom.
+
 ## Review and sign
 
-The review screen shows, before any signature:
+The review screen shows, before any signature, and above the signing panel:
 
 - each operation in plain words, with its counterparty, amounts, prices, asset issuers and the
   account it acts on when that is not the source; look-alike assets (a "USDC" that is not Circle's,
@@ -100,13 +112,35 @@ flowchart TD
   The transaction pulled must have the hash the link names, so Refractor cannot swap it.
 - **Air-gapped signing** (`/sign`): open the page, then take the device offline before loading a
   transaction. The page sends nothing itself and blocks scripts from reaching the network, but the
-  protection that counts is the device being offline. It reads the network from the SEP-7 QR,
-  shows it, and lets the signer switch it for raw XDR. Large transactions that do not fit one QR
-  code can be copied as XDR instead.
+  protection that counts is the device being offline. It reads the network from the QR code,
+  shows it, and lets the signer switch it for raw XDR.
+- **The QR codes**: a transaction that fits one QR code a phone reads off a screen goes as a SEP-7
+  link; a bigger one (contract calls, batches, many signatures) as an animated QR, whose parts the
+  scanner reads in any order while it shows its progress. `/sign` answers with a Signature QR that
+  holds only the signatures added there; **Scan Signature** in Air-gap Sync adds those that verify
+  for a signer of the transaction. The whole signed transaction can go back too, to load in Import.
+- A QR code the scanner cannot use (another network, another transaction, another format) is
+  explained in the scanner, which keeps scanning.
 
 ## Submit
 
+```mermaid
+flowchart TD
+  Send[Send Transaction to the network] --> Sending[Sending: each step lights as it completes]
+  Sending --> Success[Transaction Submitted Successfully]
+  Sending --> Failed[Transaction Failed: why, and whether the fee was charged]
+  Sending --> Pending[Not in a Ledger Yet: it may still land]
+  Failed --> Review[Back to Review]
+  Pending --> Retry[Try Again]
+  Pending --> Review
+  Success --> Wallet[Back to Wallet, or View on Stellar Expert]
+```
+
 Submission tries the configured Horizon endpoints in turn and checks whether the transaction
 already landed before retrying. A result only a third-party mirror reports is labelled as such.
-Failures are explained in plain language (expired, sequence already used, not enough signatures,
-memo required, and so on).
+While it runs, a sheet shows the steps the app takes (fee checked, sent to the Horizon, waiting for
+a ledger, in the ledger, account updated), with the full log under Details. It ends on the summit:
+what happened, the ledger and the fee charged; or on why it failed, in plain language (expired,
+sequence already used, not enough signatures, memo required, and so on) and whether a fee was
+charged; or, when every Horizon accepted it but it has not landed in time, on a warning that it may
+still land, with Try Again.

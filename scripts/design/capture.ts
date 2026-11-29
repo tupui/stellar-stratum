@@ -26,7 +26,23 @@ const cleanBody = () => {
     else i.setAttribute('value', i.value);
   });
   live.querySelectorAll('textarea').forEach((t) => (t.textContent = t.value));
+  // A canvas (the animated QR) is drawn as an image of its current frame.
+  const frames = [...live.querySelectorAll('canvas')].map((c) => {
+    try {
+      return c.toDataURL('image/png');
+    } catch {
+      return '';
+    }
+  });
   const root = live.cloneNode(true) as HTMLElement;
+  root.querySelectorAll('canvas').forEach((canvas, i) => {
+    if (!frames[i]) return;
+    const img = document.createElement('img');
+    img.src = frames[i];
+    img.className = canvas.className;
+    img.alt = canvas.getAttribute('aria-label') ?? '';
+    canvas.replaceWith(img);
+  });
   // The pre-React loader of index.html: its styles are inline there, not in the stylesheet
   root.querySelector('#app-loader')?.remove();
   root.querySelectorAll('script,style,link,noscript,iframe,template,canvas,.sr-only').forEach((n) => n.remove());
@@ -71,26 +87,36 @@ const heights: Record<string, number> = existsSync(heightsFile) ? JSON.parse(rea
 const server = await createServer({ server: { port: 5191, strictPort: false, forwardConsole: false }, logLevel: 'error' });
 await server.listen();
 const base = server.resolvedUrls!.local[0].replace(/\/$/, '');
-const browser = await chromium.launch();
+// A fake camera, so the QR scanner shows its scanning state instead of a camera error.
+const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const failed: string[] = [];
 const blocked = new Set<string>();
+
+// A cold dev server compiles the wallet kit on its first page load, which can take longer than a
+// navigation may wait. Load each entry once, with time to spare, before any flow starts.
+{
+  const warm = await browser.newPage();
+  for (const path of ['/', '/sign']) await warm.goto(`${base}${path}`, { waitUntil: 'load', timeout: 180_000 });
+  await warm.close();
+}
 
 try {
   const accounts = await setupAccounts();
   for (const flow of flows) {
     const context = await browser.newContext({
       viewport: flow.phone ? { width: 390, height: 844 } : { width: 1280, height: 900 },
-      permissions: ['clipboard-read', 'clipboard-write'],
+      permissions: ['clipboard-read', 'clipboard-write', 'camera'],
     });
+    context.setDefaultNavigationTimeout(120_000);
     (await guardMainnet(context)).forEach((h) => blocked.add(h));
     const page = await context.newPage();
     const shot: Ctx['shot'] = async (name, ready) => {
       try {
         await ready();
-        // The splash of index.html stays at least 1.5 s, then fades
+        // The loading screen of index.html leaves (display: none) once the app renders
         await page.waitForFunction(() => {
           const loader = document.getElementById('app-loader');
-          return !loader || getComputedStyle(loader).visibility === 'hidden';
+          return !loader || getComputedStyle(loader).display === 'none' || getComputedStyle(loader).visibility === 'hidden';
         }, null, { timeout: 15_000 });
         if (!wanted(name, flow.name)) return;
         await page.waitForTimeout(600);
