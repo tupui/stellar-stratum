@@ -31,6 +31,24 @@ from proposing a transaction from another ref, for example a manual run on a fea
 may do it in `allowed-refs`, such as `refs/tags/v*` or `refs/heads/main`. The action refuses to run from any other
 ref before it stores anything.
 
+## Deploy from CI with approvals
+
+The action only proposes the transaction. To make the whole path safe, wrap it as in
+[`examples/deploy-with-approval.yml`](examples/deploy-with-approval.yml).
+
+1. Create an environment in the repository settings, for example `production`, and set on it:
+   - Required reviewers, with Prevent self-review on, so the person who pushed the tag cannot approve it.
+   - A wait timer, for example 30 minutes, so the team can cancel if an account was compromised.
+   - Deployment branches and tags limited to your release tags, such as `v*`.
+
+   Only repository admins can change these, so a workflow can neither set nor enforce them. Check them once.
+2. Put `environment: production` on the job that calls the action.
+3. Use no cache in these workflows. The example has none.
+4. The `audit` job runs [zizmor](https://docs.zizmor.sh) over the workflows and stops the run on a finding.
+5. The `build` job records `source_repo` in the WASM ([SEP-55](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0055.md)), attests it and writes a Trivy SBOM. Anyone can check the attestation with `gh attestation verify <file> --repo owner/repo`.
+6. zizmor asks for actions to be pinned to a commit hash, so pin this one too. The run that releases the action prints the hash in its summary. The `stellar/stellar-cli` action needs `version` when pinned by hash, as in the example.
+7. Set `allowed-refs`, as in the example, so the action only runs for your release tags.
+
 ## Let the CI sign its half
 
 Add a `signing-key` (the secret key of one signer, kept in a GitHub secret) and the transaction is already
