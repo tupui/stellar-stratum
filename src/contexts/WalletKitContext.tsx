@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import type { ISupportedWallet } from '@creit-tech/stellar-wallets-kit/types';
-import { StellarWalletsKit, WATCHABLE_WALLETS } from '@/lib/walletKit';
+import { SITE_ACCESS_WALLETS, StellarWalletsKit, WATCHABLE_WALLETS } from '@/lib/walletKit';
 import { getTransactionHashFromXdr, passphraseFor, type NetworkId } from '@/lib/xdr/parse';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -268,6 +268,11 @@ export const WalletKitProvider = ({ children }: WalletKitProviderProps) => {
       }
       // Other wallets are asked to sign straight away: looking the address up first opens a
       // second popup for web wallets (Albedo, xBull, Ghostsig), which the browser then blocks.
+      if (SITE_ACCESS_WALLETS.includes(walletId.toLowerCase())) {
+        // Varial refuses to sign for a site that is not connected to it, which is the case when
+        // the transaction was opened from a link. Ask for access first: no prompt once granted.
+        await StellarWalletsKit.selectedModule.getAddress({});
+      }
 
       // Prefer "clean signing": hand the full transaction to the device so it can display the
       // operations, instead of a blind hash. Hash signing is only offered when the Ledger app

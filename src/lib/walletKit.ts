@@ -55,4 +55,11 @@ StellarWalletsKit.init({
  */
 export const WATCHABLE_WALLETS = ['varial'];
 
+/**
+ * Browser extensions that only sign for sites the user has connected. A transaction opened from
+ * a link reaches the signing step without that connection, so access is requested before signing.
+ * Once the site is connected the request returns without a prompt.
+ */
+export const SITE_ACCESS_WALLETS = ['varial'];
+
 export { StellarWalletsKit };
