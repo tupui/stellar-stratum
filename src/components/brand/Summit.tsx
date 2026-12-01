@@ -91,7 +91,7 @@ export const Summit = ({ lit, summit = false, flower = 1, className }: SummitPro
             y={y}
             width={size}
             height={size}
-            fill="#D9FF00"
+            fill="#C8FF00"
             opacity={o}
             className="summit-spark"
             style={{ '--o': o, animationDelay: `${480 + ring * 80}ms` } as React.CSSProperties}
