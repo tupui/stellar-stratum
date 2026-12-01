@@ -15,7 +15,7 @@ import {
   TriangleAlert,
   Wallet,
 } from 'lucide-react';
-import { Arrow } from '@/components/Arrow';
+import { Steps } from '@/components/Arrow';
 import { Badge } from '@/components/ui/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
@@ -161,14 +161,7 @@ const ArgumentList = ({ args }: { args: DecodedArg[] }) => (
 );
 
 const TokenPath = ({ path, meta }: { path: string[]; meta: ProtocolMetadata }) => (
-  <>
-    {path.map((hop, i) => (
-      <span key={`${hop}-${i}`}>
-        {i > 0 && <Arrow label="to" className="mx-1 text-muted-foreground" />}
-        {meta.symbol(hop)}
-      </span>
-    ))}
-  </>
+  <Steps items={path.map((hop) => meta.symbol(hop))} />
 );
 
 /** Router path, or the aggregator's split across venues when the call spells it out. */
@@ -184,7 +177,9 @@ const RouteFact = ({ details, meta }: { details: Extract<ActivityDetails, { kind
               hop.path[0] !== details.sell.contract || hop.path[hop.path.length - 1] !== details.buy.contract;
             return (
               <span key={i} className={offRoute ? 'text-destructive' : undefined}>
-                <span className="text-muted-foreground">{hop.protocol || 'Unnamed venue'}:</span>{' '}
+                <span className="text-muted-foreground">
+                  <Steps items={hop.venues.length ? hop.venues : ['Unnamed venue']} />:
+                </span>{' '}
                 {hop.path.length ? <TokenPath path={hop.path} meta={meta} /> : 'unreadable path'}
                 {hop.parts !== null && total > 0 && (
                   <span className="text-muted-foreground"> ({Math.round((hop.parts / total) * 100)}%)</span>

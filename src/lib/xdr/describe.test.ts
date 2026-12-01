@@ -55,6 +55,26 @@ describe('describeOperation', () => {
     expect(view.fields).toContainEqual({ label: 'USD issuer', value: OTHER, mono: true });
   });
 
+  it('lists what a path payment goes through, in order', () => {
+    const through = (path: Asset[]) => {
+      const tx = build((b) =>
+        b.addOperation(
+          Operation.pathPaymentStrictSend({
+            sendAsset: Asset.native(),
+            sendAmount: '5',
+            destination: OTHER,
+            destAsset: new Asset('EUR', OTHER),
+            destMin: '4',
+            path,
+          }),
+        ),
+      );
+      return describeOperation(tx.operations[0], 'testnet').fields.find((field) => field.label === 'Through');
+    };
+    expect(through([new Asset('USD', OTHER), Asset.native()])?.steps).toEqual([`USD (${OTHER.slice(0, 8)}…${OTHER.slice(-8)})`, 'XLM']);
+    expect(through([])).toBeUndefined();
+  });
+
   it('flags look-alike well-known assets', () => {
     const fakeUsdc = new Asset('USDC', OTHER);
     const fakeXlm = new Asset('XLM', OTHER);

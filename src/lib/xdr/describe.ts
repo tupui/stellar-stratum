@@ -23,6 +23,8 @@ export interface Notice {
 export interface Field {
   label: string;
   value: string;
+  /** What `value` lists, in order: shown instead of it, with an arrow between each. */
+  steps?: string[];
   /** Addresses, hashes and other values that must be read character by character. */
   mono?: boolean;
 }
@@ -164,7 +166,8 @@ export const describeOperation = (operation: unknown, network: NetworkId): Opera
         { label: strictSend ? 'Receive at least' : 'Receive', value: receive },
       );
       const path = (op.path as AssetLike[] | undefined) ?? [];
-      if (path.length) fields.push({ label: 'Through', value: path.map(assetLabel).join(' → ') });
+      const steps = path.map(assetLabel);
+      if (steps.length) fields.push({ label: 'Through', value: steps.join(', '), steps });
       fields.push(...issuerFields(a('sendAsset'), a('destAsset'), ...path));
       notices.push(...assetNotices(a('sendAsset'), network), ...assetNotices(a('destAsset'), network));
       break;

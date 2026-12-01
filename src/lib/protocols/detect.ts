@@ -71,8 +71,8 @@ export interface TokenAmount {
 
 /** One leg of an aggregator's `distribution`, or one of its `routes`. */
 export interface RouteHop {
-  /** Venue as the aggregator names it, e.g. "Soroswap"; empty when unreadable. */
-  protocol: string;
+  /** The venues in order, as the aggregator names them, e.g. "Soroswap"; empty when unreadable. */
+  venues: string[];
   path: string[];
   /** Share of the amount sent this way, in the aggregator's parts. */
   parts: number | null;
@@ -168,13 +168,13 @@ const asAddressList = (value: unknown): string[] =>
 const asHops = (value: unknown): RouteHop[] =>
   Array.isArray(value)
     ? value.map((item) => {
-        if (!item || typeof item !== 'object' || Array.isArray(item)) return { protocol: '', path: [], parts: null };
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return { venues: [], path: [], parts: null };
         const { protocol_id: protocol, path, parts } = item as Record<string, unknown>;
         // A unit enum variant decodes as a one-element vector: `["Soroswap"]`.
         const venue = Array.isArray(protocol) ? protocol[0] : protocol;
         const share = toAmount(parts);
         return {
-          protocol: typeof venue === 'string' ? venue : '',
+          venues: typeof venue === 'string' && venue ? [venue] : [],
           path: asAddressList(path),
           parts: share === null ? null : Number(share),
         };
@@ -216,9 +216,9 @@ const asRoutes = (value: unknown): RouteHop[] =>
         const chained =
           hops.length > 0 &&
           hops.every((hop, i): hop is NonNullable<typeof hop> => !!hop && (i === 0 || hops[i - 1]?.path.at(-1) === hop.path[0]));
-        if (!chained) return { protocol: '', path: [], parts };
+        if (!chained) return { venues: [], path: [], parts };
         return {
-          protocol: [...new Set(hops.map((hop) => hop.venue))].join(' → '),
+          venues: [...new Set(hops.map((hop) => hop.venue))],
           path: [hops[0].path[0], ...hops.flatMap((hop) => hop.path.slice(1))],
           parts,
         };

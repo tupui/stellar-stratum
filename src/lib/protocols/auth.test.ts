@@ -158,7 +158,7 @@ describe('authorization tree decoding', () => {
     expect(decoded.details).toMatchObject({
       kind: 'swap',
       from: ACCOUNT,
-      hops: [{ protocol: 'Soroswap', path: [XLM, EVIL, USDC], parts: 10_000_000 }],
+      hops: [{ venues: ['Soroswap'], path: [XLM, EVIL, USDC], parts: 10_000_000 }],
     });
     expect(decoded.tokens).toContain(EVIL);
   });
@@ -184,8 +184,8 @@ describe('authorization tree decoding', () => {
     expect(decoded.details).toMatchObject({
       kind: 'swap',
       hops: [
-        { protocol: 'Soroswap', path: [XLM, USDC], parts: 7_500_000 },
-        { protocol: 'Aqua → Sushi', path: [XLM, EVIL, USDC], parts: 2_500_000 },
+        { venues: ['Soroswap'], path: [XLM, USDC], parts: 7_500_000 },
+        { venues: ['Aqua', 'Sushi'], path: [XLM, EVIL, USDC], parts: 2_500_000 },
       ],
     });
   });

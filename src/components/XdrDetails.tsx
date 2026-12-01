@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { AlertTriangle, Check, ChevronDown, ChevronUp, Copy, ExternalLink } from 'lucide-react';
 import { Notice as NoticeBox } from '@/components/brand/Shell';
+import { Steps } from '@/components/Arrow';
 import { HashField } from '@/components/HashField';
 import { analyzeOperations, dominantProtocol } from '@/lib/protocols/detect';
 import { ProtocolSummary } from '@/components/transaction/ProtocolSummary';
@@ -76,7 +77,9 @@ const FieldList = ({ fields }: { fields: Field[] }) =>
       {fields.map((field, i) => (
         <p key={i} className="break-words">
           <span className="text-muted-foreground">{field.label}:</span>
-          <span className={field.mono ? 'ml-1 break-all font-address text-[13px]' : 'ml-1'}>{field.value}</span>
+          <span className={field.mono ? 'ml-1 break-all font-address text-[13px]' : 'ml-1'}>
+            {field.steps ? <Steps items={field.steps} /> : field.value}
+          </span>
         </p>
       ))}
     </div>
