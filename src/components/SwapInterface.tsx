@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { formatBalance, formatBalanceAligned, formatAmount, calculateBalancePercentage, validateAndCapAmount, priceKey } from '@/lib/balance-utils';
 import { useFiatCurrency } from '@/contexts/FiatCurrencyContext';
+import { amountPrefix } from '@/lib/fiat-currencies';
 import { useNetwork } from '@/contexts/NetworkContext';
 interface Asset {
   code: string;
@@ -417,7 +418,7 @@ export const SwapInterface = ({
               </div>
             )}
             {fiatValue && !exactOut && <div className="mt-1 text-[13px] text-muted-foreground">
-                ≈ {getCurrentCurrency().symbol}{fiatValue.replace(/[$€£¥₹]/g, '').replace(/\s[A-Z]{3}$/, '')}
+                ≈ {amountPrefix(getCurrentCurrency())}{fiatValue.replace(/[$€£¥₹]/g, '').replace(/\s[A-Z]{3}$/, '')}
               </div>}
           </div>
         </div>

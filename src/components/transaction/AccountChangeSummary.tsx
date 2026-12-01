@@ -1,4 +1,5 @@
-import { ArrowRight, ExternalLink, Minus, Plus, TrendingDown, TrendingUp, Users } from 'lucide-react';
+import { ExternalLink, Minus, Plus, TrendingDown, TrendingUp, Users } from 'lucide-react';
+import { Arrow } from '@/components/Arrow';
 import { Notice } from '@/components/brand/Shell';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -71,13 +72,13 @@ const SignerName = ({ signerKey, isMasterKey = false, network, linkable }: Signe
   );
 };
 
-/** `1 → 2` — the shape that makes a weight change readable at a glance. */
+/** `1 -> 2` — the shape that makes a weight change readable at a glance. */
 const WeightDelta = ({ before, after }: { before?: number; after: number }) => (
   <span className="inline-flex shrink-0 items-center gap-2 text-sm tabular-nums">
     {before !== undefined && (
       <>
         <span className="text-muted-foreground">{before}</span>
-        <ArrowRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+        <Arrow label="to" className="text-muted-foreground" />
       </>
     )}
     <span className={cn('font-semibold', after === 0 && 'text-destructive')}>{after}</span>
@@ -149,7 +150,7 @@ export const AccountChangeSummary = ({ interpretation, network, offlineMode = fa
         <div className="space-y-1">
           <div className="flex items-baseline justify-between gap-3">
             <p className="field-label">Signers</p>
-            <p className="text-xs text-muted-foreground">weight before → after</p>
+            <p className="text-xs text-muted-foreground">weight before <Arrow label="to" /> after</p>
           </div>
           <ul className="divide-y divide-line">
             {signerChanges.map((change) => (

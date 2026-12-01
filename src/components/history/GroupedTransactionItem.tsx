@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { Arrow } from '@/components/Arrow';
 import { Badge } from '@/components/ui/badge';
 import {
   ArrowUpRight,
@@ -81,9 +82,13 @@ export const GroupedTransactionItem = ({
       ? `${formatAmount(tx.amount)} ${assetLabel(tx.assetType, tx.assetCode, tx.assetIssuer)}`
       : 'account balance'}`;
 
-  const swapText = (tx: NormalizedTransaction) =>
-    `${formatAmount(tx.swapFromAmount ?? 0)} ${assetLabel(tx.swapFromAssetType, tx.swapFromAssetCode, tx.swapFromAssetIssuer)}` +
-    ` → ${formatAmount(tx.swapToAmount ?? 0)} ${assetLabel(tx.swapToAssetType, tx.swapToAssetCode, tx.swapToAssetIssuer)}`;
+  const swapText = (tx: NormalizedTransaction) => (
+    <>
+      {formatAmount(tx.swapFromAmount ?? 0)} {assetLabel(tx.swapFromAssetType, tx.swapFromAssetCode, tx.swapFromAssetIssuer)}
+      {' '}<Arrow label="for" />{' '}
+      {formatAmount(tx.swapToAmount ?? 0)} {assetLabel(tx.swapToAssetType, tx.swapToAssetCode, tx.swapToAssetIssuer)}
+    </>
+  );
 
   // Fiat value of one or more entries: '—' when they move no amount, N/A when
   // any of them has no price (unknown asset or no rate for that day).

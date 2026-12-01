@@ -15,6 +15,7 @@ import {
   TriangleAlert,
   Wallet,
 } from 'lucide-react';
+import { Arrow } from '@/components/Arrow';
 import { Badge } from '@/components/ui/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
@@ -163,7 +164,7 @@ const TokenPath = ({ path, meta }: { path: string[]; meta: ProtocolMetadata }) =
   <>
     {path.map((hop, i) => (
       <span key={`${hop}-${i}`}>
-        {i > 0 && <span className="text-muted-foreground mx-1">→</span>}
+        {i > 0 && <Arrow label="to" className="mx-1 text-muted-foreground" />}
         {meta.symbol(hop)}
       </span>
     ))}

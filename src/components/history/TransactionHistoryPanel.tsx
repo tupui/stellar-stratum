@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { Figure } from '@/components/Figure';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { format, formatDistanceToNow } from 'date-fns';
 import { useAccountHistory } from '@/hooks/useAccountHistory';
 import { getUsdDailyRates, primeUsdRatesForAsset, getFxDailyRates, primeHistoricalFxRates, krakenSymbolFor } from '@/lib/kraken';
-import { convertFromUSD, formatFiatAmount } from '@/lib/fiat-currencies';
+import { amountPrefix, convertFromUSD, formatFiatAmount } from '@/lib/fiat-currencies';
 import { getAssetPrice } from '@/lib/reflector';
 import { FiatSelect, useFiatCurrency } from '@/contexts/FiatCurrencyContext';
 import { assetKey, getBalanceDeltas } from '@/lib/horizon-utils';
@@ -567,11 +568,11 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
             <FiatSelect />
           </div>
           <div className="mt-2">
-            <span className="figure tabular-nums">
-              {selectedAsset.code === 'PORTFOLIO'
+            <Figure
+              value={selectedAsset.code === 'PORTFOLIO'
                 ? (currentPortfolioFiat > 0 ? formatFiat(currentPortfolioFiat) : 'N/A')
                 : selectedAsset.code === 'XLM' ? formatFiat(currentXLMFiat) : formatFiat(currentAssetFiat)}
-            </span>
+            />
           </div>
         </div>
 
@@ -614,7 +615,7 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
               truncateAddress={truncateAddress}
               paidCounterparties={paidCounterparties}
               network={network}
-              currencySymbol={getCurrentCurrency().symbol}
+              currencySymbol={amountPrefix(getCurrentCurrency())}
             />
           ))}
         </ul>

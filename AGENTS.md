@@ -27,12 +27,17 @@ their classes are the Tailwind classes in `src/`. Fiat values read N/A because m
 read; the app shows Reflector prices there. The app has one theme, dark.
 
 The look is "acid", drawn on the canvas page Acid redesign, whose System board is the reference:
-black, white and one acid yellow. Acid marks only the action to take (one primary per screen, the
-last button when side by side), a signature given, the Portfolio Value, and the logo with its
-mountain. Red is an error or a click that removes something, amber a warning (both as in ghostsig).
-Jersey 15 sets titles and figures, Chivo the interface, Chivo Mono addresses, hashes and amounts;
-square corners; motion stepped, once, and off under reduced motion. The logo (the CRT edelweiss and
-the app icon) is settled: never redraw it. Nothing on a screen explains the concept.
+black, white and one acid lime, #C8FF00, shared with Skychart and ghostsig. Acid marks only the action
+to take (one primary per screen, the last button when side by side), a signature given, the Portfolio
+Value, and the logo with its mountain. Red is an error or a click that removes something, amber a
+warning (both as in ghostsig). Jersey 15 sets titles, Chivo the interface, Victor Mono addresses,
+hashes and amounts; Anonymous Pro bold, flat, sets the one large amount, always through
+`components/Figure.tsx`, which fits it to its line. Ligatures are off, and on only for an arrow the app
+writes itself (`components/Arrow.tsx`). Those fonts draw $, €, £ and ¥: right before an amount, write
+`amountPrefix` or use `formatFiatAmount`, which show the code of a currency with another sign (the
+payment form is the exception: it writes the code after the amount). Square
+corners; motion stepped, once, and off under reduced motion. The logo (the CRT edelweiss and the app
+icon) is settled: never redraw it. Nothing on a screen explains the concept.
 
 - A UI change redraws its board in the same commit, then republishes the canvas (below).
 - A board edit, or a comment on one, is a brief: change the code and its tests to match.

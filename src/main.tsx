@@ -1,10 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 // Fonts are bundled and served from this origin: no request to a font CDN.
+import '@fontsource-variable/victor-mono';
+import '@fontsource/anonymous-pro/700.css';
 import '@fontsource/chivo/400.css';
 import '@fontsource/chivo/600.css';
-import '@fontsource/chivo-mono/400.css';
-import '@fontsource/chivo-mono/500.css';
 import '@fontsource/jersey-15/400.css';
 import './index.css';
 

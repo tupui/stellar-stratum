@@ -1,18 +1,18 @@
 {
-  "stylesheet": "/_blob/dd001866367dd7f35529852088679801",
+  "stylesheet": "/_blob/55257b17673e903a527958610522a2ac",
   "fonts": {
     "chivo400": "/_blob/1ccb31a947af59996c4cbe7d99286e41",
     "chivo600": "/_blob/424eac83313288811dcaf4990a1fac9c",
-    "mono400": "/_blob/c601e17d9a94ded834520d911d408ec6",
-    "mono500": "/_blob/b3def1f0eef307707928a544a7d73ca0",
+    "victor": "/_blob/dd728682ad48942658922600c0e3e08b",
+    "anonymous": "/_blob/b7b0f0f86cb50bbf090f21d7e3fd9f93",
     "jersey": "/_blob/51d199b67a098fb8859578975d8a60d1"
   },
   "images": {
     "/xlm-logo.png": "/_blob/076dea6bb96b4157f6783084dcc450d3",
     "/ledger-logo.png": "/_blob/71dae41f16d7167150bc827eeab60b70",
     "/src/assets/refractor-favicon.ico": "/_blob/371262c418bf40afe1eba9ac108201c9",
-    "/brand/summit-phone.svg": "/_blob/70c1579e623c81071d1389bcc3aa1ff2",
-    "/brand/summit-desktop.svg": "/_blob/e1803cb0914f05efe1447d96a920ae9f"
+    "/brand/summit-phone.svg": "/_blob/1c0b782c8bc23b764d91b97402534512",
+    "/brand/summit-desktop.svg": "/_blob/8315c2a7130d0452c390a5f1d8d7244a"
   },
   "data": {
     "9712a75efa": "/_blob/111eea26ce5855ef43e7fd958f2ac070",
@@ -29,6 +29,9 @@
     "3e0213f2ef": "/_blob/4db47e80698a1ef4ea147208f09eb602",
     "2566428920": "/_blob/b4bc3b743163532df6a004013618b749",
     "5a58e58ece": "/_blob/b734e158ecd2f5d6cbb30a3658c2e6d7",
-    "b16f4781a4": "/_blob/da81ff7dfaa48f57c0779949dfda481a"
+    "b16f4781a4": "/_blob/da81ff7dfaa48f57c0779949dfda481a",
+    "4b3504cc5f": "/_blob/edb514b6616593b1ca71da2265fa93dd",
+    "62b2f8aeb7": "/_blob/34daff6459b2ec6447b80a33745b02a2",
+    "564381c509": "/_blob/9c7d18daa876257df4a6c4d2edb4372c"
   }
 }

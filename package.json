@@ -20,8 +20,9 @@
   "dependencies": {
     "@creit-tech/stellar-wallets-kit": "npm:@jsr/creit-tech__stellar-wallets-kit@^2.8.0",
     "@defindex/sdk": "^0.3.0",
+    "@fontsource-variable/victor-mono": "^5.3.0",
+    "@fontsource/anonymous-pro": "^5.3.0",
     "@fontsource/chivo": "^5.3.0",
-    "@fontsource/chivo-mono": "^5.3.0",
     "@fontsource/jersey-15": "^5.3.0",
     "@ngraveio/bc-ur": "1.1.13",
     "@radix-ui/react-checkbox": "^1.4.1",

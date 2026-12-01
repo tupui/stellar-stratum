@@ -5,7 +5,7 @@ import { withoutFontFaces } from './stylesheet.ts';
 
 const uploads: Uploads = {
   stylesheet: '/_blob/css',
-  fonts: { chivo400: '/_blob/c4', chivo600: '/_blob/c6', mono400: '/_blob/m4', mono500: '/_blob/m5', jersey: '/_blob/j' },
+  fonts: { chivo400: '/_blob/c4', chivo600: '/_blob/c6', victor: '/_blob/v', anonymous: '/_blob/a7', jersey: '/_blob/j' },
   images: { '/xlm-logo.png': '/_blob/xlm' },
   data: {},
 };

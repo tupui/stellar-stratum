@@ -16,7 +16,7 @@ import { format, subDays, startOfDay, endOfDay, startOfMonth } from 'date-fns';
 import { NormalizedTransaction } from '@/lib/horizon-utils';
 
 // SVG text attributes cannot read CSS variables, so the stack is spelled out (same as --font-mono).
-const MONO_FONT = "'Chivo Mono', ui-monospace, SFMono-Regular, monospace";
+const MONO_FONT = "'Victor Mono Variable', ui-monospace, SFMono-Regular, monospace";
 const WHITE = 'hsl(var(--foreground))';
 const MUTED = 'hsl(var(--muted-foreground))';
 const LINE = 'hsl(var(--line))';

@@ -18,8 +18,8 @@ import { BOARDS, type Board } from './screens.ts';
 
 export type Uploads = {
   stylesheet: string;
-  /** The bundled fonts: Chivo 400 and 600, Chivo Mono 400 and 500, Jersey 15. */
-  fonts: { chivo400: string; chivo600: string; mono400: string; mono500: string; jersey: string };
+  /** The bundled fonts: Chivo 400 and 600, Victor Mono (variable), Anonymous Pro 700, Jersey 15. */
+  fonts: { chivo400: string; chivo600: string; victor: string; anonymous: string; jersey: string };
   /** Images the app serves by path, by that path. */
   images: Record<string, string>;
   /** Images drawn inline as data: URIs, by the first 10 hex characters of their SHA-1. */
@@ -85,8 +85,8 @@ export const artboard = (board: Board, body: string, h: number, uploads: Uploads
 <style>
 @font-face{font-family:'Chivo';font-style:normal;font-display:swap;font-weight:400;src:url(${uploads.fonts.chivo400}) format('woff2')}
 @font-face{font-family:'Chivo';font-style:normal;font-display:swap;font-weight:600;src:url(${uploads.fonts.chivo600}) format('woff2')}
-@font-face{font-family:'Chivo Mono';font-style:normal;font-display:swap;font-weight:400;src:url(${uploads.fonts.mono400}) format('woff2')}
-@font-face{font-family:'Chivo Mono';font-style:normal;font-display:swap;font-weight:500;src:url(${uploads.fonts.mono500}) format('woff2')}
+@font-face{font-family:'Victor Mono Variable';font-style:normal;font-display:swap;font-weight:100 700;src:url(${uploads.fonts.victor}) format('woff2')}
+@font-face{font-family:'Anonymous Pro';font-style:normal;font-display:swap;font-weight:700;src:url(${uploads.fonts.anonymous}) format('woff2')}
 @font-face{font-family:'Jersey 15';font-style:normal;font-display:swap;font-weight:400;src:url(${uploads.fonts.jersey}) format('woff2')}
 body{margin:0}
 </style>

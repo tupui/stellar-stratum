@@ -8,7 +8,8 @@ import { Notice } from '@/components/brand/Shell';
 import { AssetIcon } from './AssetIcon';
 import { useAssetPrices } from '@/hooks/useAssetPrices';
 import { getLastFetchTimestamp } from '@/lib/reflector';
-import { getFxRate } from '@/lib/fiat-currencies';
+import { Figure } from '@/components/Figure';
+import { amountPrefix, getFxRate } from '@/lib/fiat-currencies';
 import { FiatSelect, useFiatCurrency } from '@/contexts/FiatCurrencyContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { useToast } from '@/hooks/use-toast';
@@ -129,7 +130,7 @@ export const AssetBalancePanel = ({
   // Until then, or when the FX oracle fails, they stay in USD with a '$'.
   const usdPerQuoteUnit = quoteCurrency === 'USD' ? 1 : fxRate?.currency === quoteCurrency ? fxRate.usdPerUnit : null;
   const fxRateUnavailable = quoteCurrency !== 'USD' && fxRate?.currency === quoteCurrency && fxRate.usdPerUnit === null;
-  const symbol = usdPerQuoteUnit ? getCurrentCurrency().symbol : '$';
+  const symbol = usdPerQuoteUnit ? amountPrefix(getCurrentCurrency()) : '$';
   const toQuote = (usd: number): number => (usdPerQuoteUnit ? usd / usdPerQuoteUnit : usd);
 
   const formatPrice = (priceUSD: number): string => {
@@ -252,7 +253,7 @@ export const AssetBalancePanel = ({
           <div className="mt-2 min-h-[58px]">
             {loading
               ? <Spinner size={23} className="mt-4" />
-              : <span className="figure">{formatValue(totalValueUSD)}</span>}
+              : <Figure value={formatValue(totalValueUSD)} />}
           </div>
           {fxRateUnavailable && <p className="mt-2 text-[13px] text-muted-foreground">
               {quoteCurrency} rate unavailable, values shown in USD

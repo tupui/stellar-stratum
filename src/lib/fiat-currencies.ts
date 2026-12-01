@@ -82,19 +82,32 @@ const refreshOracleAssets = async (): Promise<string[]> => {
   return oracleAssetsCache;
 };
 
+// Amounts are set in faces that draw $, €, £, ¥ and Latin letters. A sign they lack (₹, ₩) would
+// come from another font, so that currency shows its code.
+const DRAWN = /^[\u0020-\u017f€]*$/;
+
+/** What to write right before an amount: the currency's sign, or its code. */
+export const amountPrefix = ({ code, symbol }: Pick<FiatCurrency, 'code' | 'symbol'>): string =>
+  DRAWN.test(symbol) ? symbol : `${code}\u00a0`;
+
 // Format `amount` in `currencyCode` using Intl.NumberFormat, with a safe fallback.
 export const formatFiatAmount = (amount: number, currencyCode: string): string => {
-  const info = CURRENCY_INFO[currencyCode?.toUpperCase()];
-  const symbol = info?.symbol ?? '$';
+  const code = currencyCode?.toUpperCase();
+  const info = CURRENCY_INFO[code];
+  const symbol = info ? amountPrefix({ code, symbol: info.symbol }) : '$';
   if (!Number.isFinite(amount) || amount < 0) return `${symbol}0.00`;
   if (amount > Number.MAX_SAFE_INTEGER) return `${symbol}∞`;
   try {
-    return new Intl.NumberFormat('en-US', {
+    const options = {
       style: 'currency',
       currency: currencyCode,
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
-    }).format(amount);
+    } as const;
+    const format = new Intl.NumberFormat('en-US', options);
+    const sign = format.formatToParts(0).find((part) => part.type === 'currency')?.value ?? '';
+    if (DRAWN.test(sign)) return format.format(amount);
+    return new Intl.NumberFormat('en-US', { ...options, currencyDisplay: 'code' }).format(amount);
   } catch {
     return `${symbol}${amount.toFixed(2)}`;
   }
