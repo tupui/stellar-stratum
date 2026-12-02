@@ -13,7 +13,7 @@ import { defindexSDK } from '@/lib/defindex-client';
 import { SupportedNetworks, VaultInfoResponse, VaultBalanceResponse } from '@defindex/sdk';
 import { appConfig } from '@/lib/appConfig';
 import { spendableBalance } from '@/lib/balance-utils';
-import { apiAmount, apiErrorMessage } from '@/lib/protocols/api';
+import { apiErrorMessage, readAmount } from '@/lib/protocols/api';
 import { slippageFloor } from '@/lib/protocols/guards';
 import { loadAccountSequence } from '@/lib/protocols/onchain';
 import { formatUnits, parseUnits, SHARE_DECIMALS } from '@/lib/protocols/tokens';
@@ -48,19 +48,6 @@ const USDC_DECIMALS = 7;
  * at least the typed amount less this, whatever the API reports its shares are worth.
  */
 const WITHDRAW_SLIPPAGE_BPS = 100n;
-
-/**
- * A vault balance from the API (JSON numbers), in contract units; null when
- * unreadable. A fractional number is truncated rather than rejected.
- */
-const readAmount = (value: unknown): bigint | null => {
-  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return BigInt(Math.trunc(value));
-  try {
-    return apiAmount(value);
-  } catch {
-    return null;
-  }
-};
 
 const formatShort = (raw: bigint | null, decimals = USDC_DECIMALS) =>
   raw === null ? 'N/A' : toPlaces(Number(formatUnits(raw, decimals)), 2);

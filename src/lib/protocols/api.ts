@@ -18,6 +18,19 @@ export const apiErrorMessage = (err: unknown, fallback: string): string => {
   return fallback;
 };
 
+/**
+ * A vault balance from the API (JSON numbers), in contract units; null when
+ * unreadable. A fractional number is truncated rather than rejected.
+ */
+export const readAmount = (value: unknown): bigint | null => {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return BigInt(Math.trunc(value));
+  try {
+    return apiAmount(value);
+  } catch {
+    return null;
+  }
+};
+
 /** A contract integer from an API response (decimal string or number); throws on anything else. */
 export const apiAmount = (value: unknown): bigint => {
   if (typeof value === 'bigint') return value;

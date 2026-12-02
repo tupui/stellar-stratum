@@ -1,21 +1,23 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { getAssetPrice, clearPriceCache } from '@/lib/reflector';
+import { lookupAssetPrice, clearPriceCache } from '@/lib/reflector';
 import { useNetwork } from '@/contexts/NetworkContext';
-import { holdingValue, totalValue } from '@/lib/valuation';
+import { UNKNOWN_TOTAL, holdingValue, sumHoldings, type Total } from '@/lib/valuation';
 
-interface AssetBalance {
+export interface AssetBalance {
   asset_type: string;
   asset_code?: string;
   asset_issuer?: string;
-  balance: string;
+  /** null when unknown (a deposit that could not be read). */
+  balance: string | null;
   // Present when the balance is held outside the wallet (e.g. deposited in a DeFindex vault)
   source?: 'defindex';
   sourceName?: string;
   sourceAddress?: string;
 }
 
-interface AssetWithPrice extends AssetBalance {
-  priceUSD: number; // -1 = loading, 0 = unavailable, >0 = resolved
+export interface AssetWithPrice extends AssetBalance {
+  /** -1 loading, null the lookup failed, 0 nothing prices the asset, above 0 its price. */
+  priceUSD: number | null;
   valueUSD: number | null; // null = unknown, 0 = nothing held
   symbol: string;
 }
@@ -29,7 +31,16 @@ const assetKey = (b: AssetBalance): string =>
 const symbolFor = (b: AssetBalance): string =>
   b.asset_type === 'native' ? 'XLM' : isPoolShare(b) ? 'LP shares' : (b.asset_code || 'UNKNOWN');
 
-export const useAssetPrices = (balances: AssetBalance[]) => {
+const quantityOf = (b: AssetBalance): number => parseFloat(b.balance ?? '');
+
+/** What priced rows add up to. An account always holds at least XLM: no rows means nothing is loaded yet. */
+export const sumRows = (rows: AssetWithPrice[]): Total =>
+  rows.length === 0
+    ? UNKNOWN_TOTAL
+    : sumHoldings(rows.map((row) => ({ quantity: quantityOf(row), price: row.priceUSD === -1 ? null : row.priceUSD })));
+
+/** `pending` while some holdings are still being looked up: there is no total yet. */
+export const useAssetPrices = (balances: AssetBalance[], pending = false) => {
   const { network } = useNetwork();
   const [assetsWithPrices, setAssetsWithPrices] = useState<AssetWithPrice[]>([]);
   const [loading, setLoading] = useState(false);
@@ -40,23 +51,21 @@ export const useAssetPrices = (balances: AssetBalance[]) => {
 
   // Memoize the balances array by a stable content key so callers passing a
   // fresh array reference each render don't re-trigger the price fetch.
-  const balancesKey = balances.map((b) => `${assetKey(b)}|${b.balance}`).join('~');
+  const balancesKey = balances.map((b) => `${b.source ?? ''}|${assetKey(b)}|${b.balance}`).join('~');
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by content, not by reference
   const memoizedBalances = useMemo(() => balances, [balancesKey]);
 
   const resolvePrices = useCallback(async () => {
     const run = ++latestRun.current;
-    const toRow = (b: AssetBalance, priceUSD: number): AssetWithPrice => {
-      return {
-        ...b,
-        priceUSD,
-        valueUSD: holdingValue(parseFloat(b.balance), priceUSD),
-        symbol: symbolFor(b),
-      };
-    };
+    const toRow = (b: AssetBalance, priceUSD: number | null): AssetWithPrice => ({
+      ...b,
+      priceUSD,
+      valueUSD: holdingValue(quantityOf(b), priceUSD),
+      symbol: symbolFor(b),
+    });
 
     if (memoizedBalances.length === 0) {
-      setAssetsWithPrices(memoizedBalances.map((b) => toRow(b, 0)));
+      setAssetsWithPrices([]);
       setError(null);
       setLoading(false);
       return;
@@ -77,18 +86,15 @@ export const useAssetPrices = (balances: AssetBalance[]) => {
 
       const priceEntries = await Promise.all(
         Array.from(pricedAssets, async ([k, b]) => {
-          try {
-            const price = await getAssetPrice(b.asset_code, b.asset_issuer, network);
-            return [k, price > 0 ? price : 0] as const;
-          } catch {
-            return [k, 0] as const;
-          }
+          // A failed lookup is not "no price": it leaves the price, and the total, unknown
+          const price = await lookupAssetPrice(b.asset_code, b.asset_issuer, network).catch(() => null);
+          return [k, price === null ? null : Math.max(price, 0)] as const;
         })
       );
       if (run !== latestRun.current) return;
-      const priceMap = new Map<string, number>(priceEntries);
+      const priceMap = new Map<string, number | null>(priceEntries);
 
-      const resolved = memoizedBalances.map((b) => toRow(b, priceMap.get(assetKey(b)) ?? 0));
+      const resolved = memoizedBalances.map((b) => toRow(b, isPoolShare(b) ? 0 : priceMap.get(assetKey(b)) ?? null));
       resolved.sort((a, b) => (b.valueUSD ?? -1) - (a.valueUSD ?? -1));
       setAssetsWithPrices(resolved);
     } catch (err) {
@@ -109,16 +115,15 @@ export const useAssetPrices = (balances: AssetBalance[]) => {
     resolvePrices();
   }, [resolvePrices, refreshKey]);
 
-  // An account always holds at least XLM: no rows means nothing is loaded yet
-  const totalValueUSD = useMemo(
-    () => (assetsWithPrices.length === 0 ? null : totalValue(assetsWithPrices.map((a) => a.valueUSD))),
-    [assetsWithPrices]
+  const total = useMemo(
+    () => (pending ? UNKNOWN_TOTAL : sumRows(assetsWithPrices)),
+    [assetsWithPrices, pending]
   );
 
   return {
     assetsWithPrices,
-    totalValueUSD,
-    loading,
+    total,
+    loading: loading || pending,
     error,
     refetch,
   };

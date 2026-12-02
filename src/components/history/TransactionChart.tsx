@@ -15,6 +15,7 @@ import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
 import { format, subDays, startOfDay, endOfDay, startOfMonth } from 'date-fns';
 import { NormalizedTransaction } from '@/lib/horizon-utils';
 import { balancesBefore, toPlaces } from '@/lib/valuation';
+import { AtLeast } from '@/components/AtLeast';
 
 // SVG text attributes cannot read CSS variables, so the stack is spelled out (same as --font-mono).
 const MONO_FONT = "'Victor Mono Variable', ui-monospace, SFMono-Regular, monospace";
@@ -29,6 +30,8 @@ interface TransactionChartProps {
   onRequestMoreData?: () => void;
   /** null while unknown. */
   currentBalance: number | null;
+  /** The curve leaves out holdings: every balance on it is that or more. */
+  atLeast?: boolean;
   assetSymbol?: string;
   fiatMode?: boolean;
   fiatSymbol?: string;
@@ -48,6 +51,7 @@ export const TransactionChart = ({
   getDelta,
   onRequestMoreData,
   currentBalance,
+  atLeast = false,
   assetSymbol = 'XLM',
   fiatMode = false,
   fiatSymbol = '$'
@@ -67,10 +71,11 @@ export const TransactionChart = ({
     [selectedRange, currentOffset, moves],
   );
 
-  const chartData = useMemo(
-    () => buildBalancePoints(moves, dateRange, selectedRange, currentBalance),
-    [moves, dateRange, selectedRange, currentBalance],
-  );
+  const chartData = useMemo(() => {
+    const points = buildBalancePoints(moves, dateRange, selectedRange, currentBalance);
+    // "At least nothing" says nothing: with holdings left out, such a point is unknown
+    return atLeast ? points.map((p) => (p.balance === 0 ? { ...p, balance: null } : p)) : points;
+  }, [moves, dateRange, selectedRange, currentBalance, atLeast]);
 
   // Aggregate data for better visualization on longer time ranges
   const aggregatedData = useMemo((): ChartDataPoint[] => {
@@ -121,7 +126,10 @@ export const TransactionChart = ({
   return (
     <section aria-labelledby="balance-trend" className="well p-4">
       <div className="flex items-center justify-between gap-3">
-        <h3 id="balance-trend" className="sub">Balance Trend</h3>
+        <div className="flex items-center gap-2">
+          <h3 id="balance-trend" className="sub">Balance Trend</h3>
+          {atLeast && aggregatedData.some((point) => point.balance !== null) && <AtLeast className="text-muted-foreground" />}
+        </div>
 
         <div className="flex items-center gap-2">
           {/* Navigation Controls */}
@@ -237,10 +245,11 @@ export const TransactionChart = ({
                 labelStyle={{ color: MUTED }}
                 cursor={{ stroke: 'hsl(var(--line-2))' }}
                 wrapperStyle={{ fontFamily: MONO_FONT }}
-                formatter={(value: number | string) => [
-                  fiatMode ? `${toPlaces(Number(value), 2)} ${fiatSymbol}` : `${toPlaces(Number(value), 7)} ${assetSymbol}`,
-                  'Balance'
-                ]}
+                formatter={(value: number | string) => {
+                  const balance = fiatMode ? `${toPlaces(Number(value), 2)} ${fiatSymbol}` : `${toPlaces(Number(value), 7)} ${assetSymbol}`;
+                  if (!atLeast) return [balance, 'Balance'];
+                  return [balance.startsWith('<') ? 'N/A' : <><AtLeast /> {balance}</>, 'Balance'];
+                }}
                 labelFormatter={(label, payload) => {
                   const timestamp = payload?.[0]?.payload?.timestamp;
                   return `Date: ${timestamp ? format(timestamp, 'MMM dd, yyyy') : label}`;

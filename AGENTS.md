@@ -34,8 +34,9 @@ to take (one primary per screen, the last button when side by side), a signature
 Value, and the logo with its mountain. Red is an error or a click that removes something, amber a
 warning (both as in ghostsig). Jersey 15 sets titles, Chivo the interface, Victor Mono addresses,
 hashes and amounts; Anonymous Pro bold, flat, sets the one large amount, always through
-`components/Figure.tsx`, which fits it to its line. Ligatures are off, and on only for an arrow the app
-writes itself (`components/Arrow.tsx`). Those fonts draw $, €, £ and ¥: right before an amount, write
+`components/Figure.tsx`, which fits it to its line. Ligatures are off, and on only for the two signs the
+app writes itself: an arrow (`components/Arrow.tsx`) and "at least" before a total that leaves out what
+has no price (`components/AtLeast.tsx`). Those fonts draw $, €, £ and ¥: right before an amount, write
 `amountPrefix` or use `formatFiatAmount`, which show the code of a currency with another sign (the
 payment form is the exception: it writes the code after the amount). Square
 corners; motion stepped, once, and off under reduced motion. The logo (the CRT edelweiss and the app
@@ -91,7 +92,7 @@ and phone widths outside `/sign` (the Acid redesign page draws every screen at 3
 | Connect | `connect-landing` | `components/LandingPage.tsx`, `components/Footer.tsx` (on every page), `components/brand/`, `public/brand/`, `src/index.css` (the system, on every page) | |
 | Connect | `connect-wallets`, `connect-manual` | `components/WalletConnect.tsx`, `contexts/WalletKitContext.tsx`, `components/icons/TrezorLogo.tsx` | `lib/validation.test.ts` |
 | Connect | `connect-load-failed` | the account error in `pages/Index.tsx` | |
-| Dashboard | `dash-balances` | `components/AccountOverview.tsx`, `AssetBalancePanel.tsx`, `AssetIcon.tsx`, `contexts/FiatCurrencyContext.tsx` | `lib/reflector.test.ts`, `lib/reflector-client.test.ts` |
+| Dashboard | `dash-balances` | `components/AccountOverview.tsx`, `AssetBalancePanel.tsx`, `AssetIcon.tsx`, `contexts/FiatCurrencyContext.tsx` | `lib/reflector.test.ts`, `lib/reflector-client.test.ts`, `lib/valuation.test.ts`, `lib/defindex-deposit.test.ts` |
 | Dashboard | `dash-activity` | `components/history/` | `lib/labels.test.ts` |
 | Dashboard | `dash-multisig`, `multisig-confirm` | the multisig tab of `components/AccountOverview.tsx`, `ThresholdInfoTooltip.tsx` | `lib/labels.test.ts` |
 | Dashboard | `dash-account` | `components/AccountMenu.tsx`, the header of `components/AccountOverview.tsx`, `components/brand/Shell.tsx` | |

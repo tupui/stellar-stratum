@@ -110,9 +110,10 @@ const AccountOverview = ({ accountData, onInitiateTransaction, onDisconnect, onR
     currentNetwork
   );
 
+  const depositsPending = defindexPositions === null;
   const mergedBalances = useMemo(() => [
     ...accountData.balances,
-    ...defindexPositions.map((p) => ({
+    ...(defindexPositions ?? []).map((p) => ({
       asset_type: 'credit_alphanum4',
       asset_code: p.assetCode,
       asset_issuer: p.assetIssuer,
@@ -128,7 +129,7 @@ const AccountOverview = ({ accountData, onInitiateTransaction, onDisconnect, onR
   }, [onRefreshBalances, refetchDefindex]);
 
   // Get portfolio value for TransactionHistoryPanel (includes DeFindex deposits)
-  const { totalValueUSD } = useAssetPrices(mergedBalances);
+  const { assetsWithPrices, total } = useAssetPrices(mergedBalances, depositsPending);
 
   // Editing the configuration is part of the Multisig tab
   const litTab = activeTab === 'multisig-edit' ? 'multisig' : activeTab;
@@ -174,7 +175,7 @@ const AccountOverview = ({ accountData, onInitiateTransaction, onDisconnect, onR
       <Wrap className="flex flex-col px-0 sm:px-0 md:gap-6 md:px-8 md:py-8">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsContent value="balances" className="mt-0">
-            <AssetBalancePanel balances={mergedBalances} onRefreshBalances={handleRefreshBalances} />
+            <AssetBalancePanel balances={mergedBalances} pending={depositsPending} onRefreshBalances={handleRefreshBalances} />
           </TabsContent>
 
           <TabsContent value="activity" className="mt-0" forceMount>
@@ -182,7 +183,9 @@ const AccountOverview = ({ accountData, onInitiateTransaction, onDisconnect, onR
               <TransactionHistoryPanel
                 accountPublicKey={accountData.publicKey}
                 balances={accountData.balances}
-                totalPortfolioValueUSD={totalValueUSD}
+                holdings={assetsWithPrices}
+                portfolioTotal={total}
+                mayHoldDeposits={depositsPending || defindexPositions.length > 0}
                 active={activeTab === "activity"}
               />
             </div>

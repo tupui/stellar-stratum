@@ -6,24 +6,15 @@ import { RotateCw, ExternalLink } from 'lucide-react';
 import { Spinner } from '@/components/brand/Mark';
 import { Notice } from '@/components/brand/Shell';
 import { AssetIcon } from './AssetIcon';
-import { useAssetPrices } from '@/hooks/useAssetPrices';
-import { isUnderOne, toPlaces, totalValue } from '@/lib/valuation';
+import { sumRows, useAssetPrices, type AssetBalance } from '@/hooks/useAssetPrices';
+import { isUnderOne, toPlaces, totalText, type Total } from '@/lib/valuation';
+import { AtLeast } from '@/components/AtLeast';
 import { getLastFetchTimestamp } from '@/lib/reflector';
 import { Figure } from '@/components/Figure';
 import { amountPrefix, getFxRate } from '@/lib/fiat-currencies';
 import { FiatSelect, useFiatCurrency } from '@/contexts/FiatCurrencyContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { useToast } from '@/hooks/use-toast';
-interface AssetBalance {
-  asset_type: string;
-  asset_code?: string;
-  asset_issuer?: string;
-  balance: string;
-  // Present when the balance is held outside the wallet (e.g. deposited in a DeFindex vault)
-  source?: 'defindex';
-  sourceName?: string;
-  sourceAddress?: string;
-}
 /** A row action without a frame: a 32 px glyph area inside a 44 px hit area. */
 const inlineIcon =
   'box-content inline-grid size-8 shrink-0 place-items-center -m-1.5 p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-4';
@@ -31,21 +22,24 @@ const inlineIcon =
 const isPoolShare = (asset: AssetBalance): boolean => asset.asset_type === 'liquidity_pool_shares';
 interface AssetBalancePanelProps {
   balances: AssetBalance[];
+  /** Deposits are still being looked up: there is no total yet. */
+  pending?: boolean;
   onRefreshBalances?: () => Promise<void>;
 }
 export const AssetBalancePanel = ({
   balances,
+  pending,
   onRefreshBalances
 }: AssetBalancePanelProps) => {
   const { network } = useNetwork();
   const { toast } = useToast();
   const {
     assetsWithPrices,
-    totalValueUSD,
+    total,
     loading,
     error,
     refetch
-  } = useAssetPrices(balances);
+  } = useAssetPrices(balances, pending);
   const {
     quoteCurrency,
     getCurrentCurrency
@@ -62,7 +56,7 @@ export const AssetBalancePanel = ({
       const ts = getLastFetchTimestamp();
       if (ts) setLastUpdateTime(ts);
     }
-  }, [loading, totalValueUSD]);
+  }, [loading, total]);
 
   const handleRefresh = useCallback(async () => {
     if (onRefreshBalances) {
@@ -109,12 +103,12 @@ export const AssetBalancePanel = ({
   );
 
   // Portfolio breakdown in USD (unfiltered — the toggle only hides rows, not value)
-  const defindexTotalUSD = useMemo(
-    () => totalValue(assetsWithPrices.filter((a) => a.source === 'defindex').map((a) => a.valueUSD)),
+  const defindexTotal = useMemo(
+    () => sumRows(assetsWithPrices.filter((a) => a.source === 'defindex')),
     [assetsWithPrices]
   );
-  const walletTotalUSD = useMemo(
-    () => totalValue(assetsWithPrices.filter((a) => a.source !== 'defindex').map((a) => a.valueUSD)),
+  const walletTotal = useMemo(
+    () => sumRows(assetsWithPrices.filter((a) => a.source !== 'defindex')),
     [assetsWithPrices]
   );
   const hasDefindexPositions = assetsWithPrices.some(a => a.source === 'defindex');
@@ -138,7 +132,6 @@ export const AssetBalancePanel = ({
   const toQuote = (usd: number): number => (usdPerQuoteUnit ? usd / usdPerQuoteUnit : usd);
 
   const formatPrice = (priceUSD: number): string => {
-    if (priceUSD === 0) return 'N/A';
     const price = toQuote(priceUSD);
     if (price < 0.01) return toPlaces(price, 6, symbol);
     if (price < 1) return `${symbol}${price.toFixed(4)}`;
@@ -153,7 +146,12 @@ export const AssetBalancePanel = ({
       maximumFractionDigits: 2
     })}`;
   };
-  const formatBalance = (balance: string): string => {
+  const totalAmount = (sum: Total) => {
+    const { text, atLeast } = totalText(sum, formatValue);
+    return <>{atLeast && <><AtLeast />{' '}</>}{text}</>;
+  };
+  const formatBalance = (balance: string | null): string => {
+    if (balance === null) return 'N/A';
     const num = parseFloat(balance);
     if (num === 0) return '0.00';
     if (num < 0.000001) return toPlaces(num, 7);
@@ -210,7 +208,7 @@ export const AssetBalancePanel = ({
         {asset.priceUSD === -1
           ? <Spinner size={12} className="mt-1" />
           : <p className="truncate text-xs text-muted-foreground">
-              {asset.priceUSD > 0 ? formatPrice(asset.priceUSD) : isPoolShare(asset) ? 'Not priced' : 'Price unavailable'}
+              {asset.priceUSD !== null && asset.priceUSD > 0 ? formatPrice(asset.priceUSD) : isPoolShare(asset) ? 'Not priced' : 'Price unavailable'}
             </p>}
       </div>
       <div className="min-w-0 shrink-0 text-right">
@@ -225,14 +223,15 @@ export const AssetBalancePanel = ({
   );
 
   // A group of DeFindex deposits or wallet assets, under its own heading when both are held
-  const groupHeading = (label: string, totalUSD: number | null) => (
+  const groupHeading = (label: string, sum: Total) => (
     <li className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
       <span className="sub">{label}</span>
-      <span className="font-amount text-[15px] tabular-nums">{formatValue(totalUSD)}</span>
+      <span className="font-amount text-[15px] tabular-nums">{totalAmount(sum)}</span>
     </li>
   );
 
   const refreshing = loading || refreshingBalances;
+  const portfolio = totalText(total, formatValue);
 
   return (
     <section aria-labelledby="asset-balances" className="border-t border-line md:border md:bg-ink-2">
@@ -253,7 +252,7 @@ export const AssetBalancePanel = ({
           <div className="mt-2 min-h-[58px]">
             {loading
               ? <Spinner size={23} className="mt-4" />
-              : <Figure value={formatValue(totalValueUSD)} />}
+              : <Figure value={portfolio.text} atLeast={portfolio.atLeast} />}
           </div>
           {fxRateUnavailable && <p className="mt-2 text-[13px] text-muted-foreground">
               {quoteCurrency} rate unavailable, values shown in USD
@@ -270,11 +269,11 @@ export const AssetBalancePanel = ({
             <div className="well mt-4 grid grid-cols-2 gap-3">
               <div>
                 <p className="field-label">Deposited in DeFindex</p>
-                <p className="font-amount text-[15px] tabular-nums">{formatValue(defindexTotalUSD)}</p>
+                <p className="font-amount text-[15px] tabular-nums">{totalAmount(defindexTotal)}</p>
               </div>
               <div>
                 <p className="field-label">Available in Wallet</p>
-                <p className="font-amount text-[15px] tabular-nums">{formatValue(walletTotalUSD)}</p>
+                <p className="font-amount text-[15px] tabular-nums">{totalAmount(walletTotal)}</p>
               </div>
             </div>
           )}
@@ -298,9 +297,9 @@ export const AssetBalancePanel = ({
           {hideSmallBalances ? 'No assets above $1' : 'No assets found'}
         </p> : <ul aria-label="Assets">
           {defindexAssets.length > 0 && <>
-              {groupHeading('Deposited in DeFindex', defindexTotalUSD)}
+              {groupHeading('Deposited in DeFindex', defindexTotal)}
               {defindexAssets.map(renderAssetRow)}
-              {groupHeading('Available in Wallet', walletTotalUSD)}
+              {groupHeading('Available in Wallet', walletTotal)}
             </>}
           {walletAssets.length > 0
             ? walletAssets.map(renderAssetRow)

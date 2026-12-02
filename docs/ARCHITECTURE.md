@@ -21,6 +21,11 @@ the browser and has no server of its own.
   check against an unknown balance is left to the network, a withdrawal from an unknown position is not
   built, and a swap whose rate the screen showed as checked against the Reflector oracle is not built
   when the oracle stops answering.
+- A total (`lib/valuation.ts`) tells an asset nothing prices from a price that did not load: the first
+  is left out and the total reads "at least", the second leaves the total unknown. The portfolio curve
+  values moves at the prices of the total, so both cover the same assets. A DeFindex deposit the API
+  does not report is checked against the account's vault shares on the network: no shares is no
+  deposit, anything else is a deposit of unknown size.
 - Co-signers exchange a partly signed transaction through Refractor or through QR codes. The `/sign`
   page signs on an offline device.
 - A call that needs an authorization entry signed by another address is refused. Collecting these

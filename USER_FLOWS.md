@@ -30,9 +30,13 @@ height first, down to a small logo on an iPhone SE.
 - **Balances**: every asset with its issuer, valued with Reflector prices (assets are matched by
   code and issuer, so a look-alike "USDC" is not priced as the real one). On Testnet, XLM and
   Circle's testnet USDC are shown at their Mainnet price. **Hide < $1** hides only holdings known to
-  be worth less: one without a value stays listed.
+  be worth less: one without a value stays listed. **Portfolio Value** adds up every holding, DeFindex
+  deposits included. When some have no price it reads "≥" before the sum of the others: the total is
+  at least that. When a price or a deposit cannot be loaded, it reads N/A.
 - **Activity**: payments, swaps, contract transfers and configuration changes, with filters and a
-  balance chart. New transactions are picked up on refresh.
+  balance chart. New transactions are picked up on refresh. The portfolio chart is the wallet's
+  history at today's prices, marked "≥" when it leaves holdings out (no price, or a DeFindex
+  deposit).
 - **Multisig**: signers, weights and thresholds, and **Edit Configuration**, which asks first
   (Proceed with Caution) because a wrong change can lock the account. The Multisig tab stays selected
   while editing; it is also the way back.

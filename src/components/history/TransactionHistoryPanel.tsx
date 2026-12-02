@@ -14,10 +14,12 @@ import { useAccountHistory } from '@/hooks/useAccountHistory';
 import { getUsdDailyRates, primeUsdRatesForAsset, getFxDailyRates, primeHistoricalFxRates, krakenSymbolFor } from '@/lib/kraken';
 import { amountPrefix, convertFromUSD, formatFiatAmount } from '@/lib/fiat-currencies';
 import { getAssetPrice } from '@/lib/reflector';
-import { holdingValue } from '@/lib/valuation';
+import { curvePrice, holdingValue, totalText } from '@/lib/valuation';
+import { sumRows, type AssetWithPrice } from '@/hooks/useAssetPrices';
 import { FiatSelect, useFiatCurrency } from '@/contexts/FiatCurrencyContext';
 import { assetKey, getBalanceDeltas } from '@/lib/horizon-utils';
 import type { NormalizedTransaction } from '@/lib/horizon-utils';
+import type { Total } from '@/lib/valuation';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { TransactionChart } from './TransactionChart';
 import { useTransactionGrouping } from '@/hooks/useTransactionGrouping';
@@ -32,8 +34,12 @@ interface TransactionHistoryPanelProps {
     asset_issuer?: string;
     balance: string;
   }>;
-  /** `null` while unknown. */
-  totalPortfolioValueUSD: number | null;
+  /** The wallet's assets and the deposits held elsewhere, with their prices. */
+  holdings: AssetWithPrice[];
+  /** What all of them add up to, in USD. */
+  portfolioTotal: Total;
+  /** The account has deposits outside the wallet, or may have: the balance history leaves them out. */
+  mayHoldDeposits: boolean;
   /** Whether the Activity tab is currently visible. History is only fetched while active. */
   active?: boolean;
 }
@@ -56,7 +62,7 @@ const valuationLegs = (tx: NormalizedTransaction) => tx.category === 'swap'
     ]
   : [{ assetType: tx.assetType, assetCode: tx.assetCode, assetIssuer: tx.assetIssuer, amount: tx.amount }];
 
-export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortfolioValueUSD, active = true }: TransactionHistoryPanelProps) => {
+export const TransactionHistoryPanel = ({ accountPublicKey, balances, holdings, portfolioTotal, mayHoldDeposits, active = true }: TransactionHistoryPanelProps) => {
   const { network } = useNetwork();
 
   const {
@@ -90,8 +96,11 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
   const [fiatAmounts, setFiatAmounts] = useState<Map<string, number | null>>(new Map());
   const [rateInfo, setRateInfo] = useState<Map<string, { assetRate: number; fxRate: number; asset: string }>>(new Map());
   const [fiatLoading, setFiatLoading] = useState<boolean>(true);
-  // Today's price per asset (by assetKey) in the quote currency, for the portfolio curve
-  const [currentPrices, setCurrentPrices] = useState<Map<string, number>>(new Map());
+  // Today's USD price per asset (by assetKey) from the price history, null when it did not load,
+  // and what 1 USD is in the quote currency: both for the portfolio curve
+  const [market, setMarket] = useState<{ latest: Map<string, number | null>; currency: string; perUsd: number | null }>(
+    { latest: new Map(), currency: '', perUsd: null },
+  );
   const pricedCurrencyRef = useRef<string | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<{ code: string; issuer?: string }>({ code: 'PORTFOLIO' });
   // What is held, in the quote currency, tagged with what it was worked out for
@@ -158,7 +167,7 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
 
       const newFiat = new Map<string, number | null>();
       const newRate = new Map<string, { assetRate: number; fxRate: number; asset: string }>();
-      const newPrices = new Map<string, number>();
+      const latest = new Map<string, number | null>();
 
       for (const tx of transactions) {
         // N/A rows get no rateInfo, so their caption stays hidden. Nothing moved is worth
@@ -168,9 +177,7 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
           const symbol = krakenSymbolFor(network, leg.assetType, leg.assetCode, leg.assetIssuer);
           if (!symbol) continue;
           const rates = usdRates.get(symbol)!;
-          if (rates.latest > 0 && usdToQuote !== null) {
-            newPrices.set(assetKey(leg.assetType, leg.assetCode, leg.assetIssuer), rates.latest * usdToQuote);
-          }
+          latest.set(assetKey(leg.assetType, leg.assetCode, leg.assetIssuer), rates.latest > 0 ? rates.latest : null);
 
           const assetRate = rates.on(tx.createdAt);
           const fxRate = fxRates ? fxRates.on(tx.createdAt) : 1;
@@ -182,7 +189,7 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
 
       setFiatAmounts(newFiat);
       setRateInfo(newRate);
-      setCurrentPrices(newPrices);
+      setMarket({ latest, currency: quoteCurrency, perUsd: usdToQuote });
       setFiatLoading(false);
       pricedCurrencyRef.current = quoteCurrency;
     };
@@ -193,17 +200,31 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
 
   // Convert portfolio value to selected fiat currency
   useEffect(() => {
-    if (totalPortfolioValueUSD === null) return;
+    if (portfolioTotal.value === null) return;
     let cancelled = false;
     // A failed FX rate leaves it unknown: the USD figure must not pass for the quote currency
-    convertFromUSD(totalPortfolioValueUSD, quoteCurrency).catch(() => null).then((value) => {
+    convertFromUSD(portfolioTotal.value, quoteCurrency).catch(() => null).then((value) => {
       if (!cancelled) setPortfolioFiat({ key: quoteCurrency, value });
     });
     return () => { cancelled = true; };
-  }, [totalPortfolioValueUSD, quoteCurrency]);
-  const currentPortfolioFiat = totalPortfolioValueUSD !== null && portfolioFiat?.key === quoteCurrency
+  }, [portfolioTotal.value, quoteCurrency]);
+  const currentPortfolioFiat = portfolioTotal.value !== null && portfolioFiat?.key === quoteCurrency
     ? portfolioFiat.value
     : null;
+
+  // The curve is rebuilt from the wallet's history, so it ends at what the wallet holds:
+  // moves into a deposit are in that history, the deposit's own value is not
+  const wallet = useMemo(() => holdings.filter((h) => h.source === undefined), [holdings]);
+  const walletTotal = useMemo(() => sumRows(wallet), [wallet]);
+  const heldPrices = useMemo(
+    () => new Map(wallet.map((h) => [assetKey(h.asset_type, h.asset_code, h.asset_issuer), h.priceUSD === -1 ? null : h.priceUSD])),
+    [wallet],
+  );
+  const priceInCurve = useCallback((delta: ReturnType<typeof getBalanceDeltas>[number]): number | null => {
+    const key = assetKey(delta.assetType, delta.assetCode, delta.assetIssuer);
+    const listed = krakenSymbolFor(network, delta.assetType, delta.assetCode, delta.assetIssuer);
+    return curvePrice(heldPrices.get(key), listed ? market.latest.get(key) ?? null : undefined);
+  }, [heldPrices, market, network]);
 
   // What the selected asset's balance is worth now
   const assetFiatKey = `${selectedAsset.code}:${selectedAsset.issuer ?? ''}:${quoteCurrency}:${network}`;
@@ -321,7 +342,8 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
   // or for the portfolio every change valued at today's price. One price basis
   // keeps the curve consistent with today's value, and makes swaps roughly neutral.
   // null when that change is unknown: a merge, or an asset whose price did not load.
-  // Assets without a price history of their own are left out of the portfolio curve.
+  // Assets nothing prices are left out of the portfolio curve, which then reads "at least".
+  const perUsd = market.currency === quoteCurrency ? market.perUsd : null;
   const chartDelta = useCallback((tx: NormalizedTransaction): number | null => {
     // A merge moves XLM, in an amount Horizon doesn't list with the operation
     if (tx.type === 'account_merge') return selectedKey === null || selectedKey === 'native' ? null : 0;
@@ -332,23 +354,35 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
         if (key === selectedKey) sum += delta.amount;
         continue;
       }
-      const price = currentPrices.get(key);
-      if (price !== undefined) sum += delta.amount * price;
-      else if (krakenSymbolFor(network, delta.assetType, delta.assetCode, delta.assetIssuer)) return null;
+      const price = priceInCurve(delta);
+      if (price === 0) continue;
+      if (price === null || perUsd === null) return null;
+      sum += delta.amount * price * perUsd;
     }
     return sum;
-  }, [selectedKey, currentPrices, network]);
+  }, [selectedKey, priceInCurve, perUsd]);
+
+  const curveIsAtLeast = useMemo(
+    () => selectedKey === null && (mayHoldDeposits || walletTotal.atLeast ||
+      transactions.some((tx) => getBalanceDeltas(tx).some((delta) => delta.amount !== 0 && priceInCurve(delta) === 0))),
+    [selectedKey, mayHoldDeposits, walletTotal, transactions, priceInCurve],
+  );
 
   // Current balance for selected asset
   const currentBalance = useMemo(() => {
     if (selectedAsset.code === 'PORTFOLIO') {
-      return currentPortfolioFiat; // used only when fiatMode is true for portfolio
+      return walletTotal.value === null || perUsd === null ? null : walletTotal.value * perUsd;
     }
     const line = balances.find((b) => selectedKey === 'native'
       ? b.asset_type === 'native'
       : b.asset_code === selectedAsset.code && b.asset_issuer === selectedAsset.issuer);
     return line ? parseFloat(line.balance) : null;
-  }, [balances, selectedAsset, selectedKey, currentPortfolioFiat]);
+  }, [balances, selectedAsset, selectedKey, walletTotal, perUsd]);
+
+  // The figure above the chart
+  const figure = selectedAsset.code === 'PORTFOLIO'
+    ? totalText({ value: currentPortfolioFiat, atLeast: portfolioTotal.atLeast }, formatFiat)
+    : { text: formatFiat(currentAssetFiat), atLeast: false };
 
   // With nothing to show, a failed load takes the whole panel; otherwise the
   // loaded history stays and the error is shown inline.
@@ -556,7 +590,7 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
             <FiatSelect />
           </div>
           <div className="mt-2">
-            <Figure value={formatFiat(selectedAsset.code === 'PORTFOLIO' ? currentPortfolioFiat : currentAssetFiat)} />
+            <Figure value={figure.text} atLeast={figure.atLeast} />
           </div>
         </div>
 
@@ -565,6 +599,7 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
           getDelta={chartDelta}
           onRequestMoreData={handleRequestMoreData}
           currentBalance={currentBalance}
+          atLeast={curveIsAtLeast}
           assetSymbol={selectedAsset.code}
           fiatMode={selectedAsset.code === 'PORTFOLIO'}
           fiatSymbol={getCurrentCurrency().symbol}
