@@ -84,6 +84,7 @@ Signature QR of `/sign` (it needs a wallet there: its board, `airgap-signature-q
 hand), the wallet list with browser extensions installed, the Soroswap and DeFindex forms (mainnet
 only; the DeFi board shows the testnet notice), Privacy and Terms (laid out as Impressum), the sending
 sheet and its failed and not-in-a-ledger states (drawn by hand on the Acid redesign page, `acid-send-*`),
+a total marked "≥" and a DeFindex deposit (the captures have no prices, and deposits are mainnet only),
 and phone widths outside `/sign` (the Acid redesign page draws every screen at 390 px). A board for one of these is drawn when its code next changes.
 
 | Page | Board | Code (under `src/`) | Test |

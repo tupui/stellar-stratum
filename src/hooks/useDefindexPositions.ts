@@ -37,9 +37,11 @@ export const useDefindexPositions = (
     const run = ++latestRun.current;
     if (!account) return;
     const vault = appConfig.DEFINDEX_VAULT_ADDRESS;
-    const deposit = await readDeposit(vault, account);
-    // The vault's name is optional: the position does not depend on it
-    const info = deposit === 0n ? null : await within(defindexSDK.getVaultInfo(vault, SupportedNetworks.MAINNET)).catch(() => null);
+    const [deposit, info] = await Promise.all([
+      readDeposit(vault, account),
+      // The vault's name is optional: the position does not depend on it
+      within(defindexSDK.getVaultInfo(vault, SupportedNetworks.MAINNET)).catch(() => null),
+    ]);
     if (run !== latestRun.current) return;
     setFound({
       account,
