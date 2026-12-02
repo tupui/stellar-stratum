@@ -177,7 +177,8 @@ export const XdrDetails = ({ xdr, defaultExpanded = true, networkType, offlineMo
   };
   const foreignOps = transaction.operations.filter((op) => foreignSource(op));
   const operations = transaction.operations;
-  const signatures = tx.signatures;
+  // A fee bump carries signatures twice: its own and the inner transaction's
+  const signatureCount = tx.signatures.length + (isFeeBump ? transaction.signatures.length : 0);
 
   // Soroban invocations, matched against the DeFi protocols we know how to read.
   const networkId = networkType;
@@ -510,7 +511,7 @@ export const XdrDetails = ({ xdr, defaultExpanded = true, networkType, offlineMo
 
           <dl className="grid grid-cols-[minmax(0,1fr)_auto]">
             <dt className={cn(KV_CELL, 'text-muted-foreground')}>Signatures attached</dt>
-            <dd className={cn(KV_CELL, 'text-right')}>{signatures.length}</dd>
+            <dd className={cn(KV_CELL, 'text-right')}>{signatureCount}</dd>
             <dd className="col-span-2 m-0 px-4 pb-2.5 text-[13px] text-muted-foreground">(only valid ones count toward the thresholds)</dd>
           </dl>
 

@@ -75,12 +75,8 @@ const SignerName = ({ signerKey, isMasterKey = false, network, linkable }: Signe
 /** `1 -> 2` — the shape that makes a weight change readable at a glance. */
 const WeightDelta = ({ before, after }: { before?: number; after: number }) => (
   <span className="inline-flex shrink-0 items-center gap-2 text-sm tabular-nums">
-    {before !== undefined && (
-      <>
-        <span className="text-muted-foreground">{before}</span>
-        <Arrow label="to" className="text-muted-foreground" />
-      </>
-    )}
+    <span className="text-muted-foreground">{before ?? 'N/A'}</span>
+    <Arrow label="to" className="text-muted-foreground" />
     <span className={cn('font-semibold', after === 0 && 'text-destructive')}>{after}</span>
   </span>
 );

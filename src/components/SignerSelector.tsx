@@ -47,8 +47,14 @@ const WeightFigure = ({ req, multipleAccounts, count }: { req: SignatureRequirem
           signed ? 'text-acid [text-shadow:0_0_18px_hsl(var(--acid)/.35)]' : 'text-foreground',
         )}
       >
-        {req.known ? req.weight : '?'}
-        <span className="text-muted-foreground [text-shadow:none]">/{req.known ? req.threshold : '?'}</span>
+        {req.known ? (
+          <>
+            {req.weight}
+            <span className="text-muted-foreground [text-shadow:none]">/{req.threshold}</span>
+          </>
+        ) : (
+          'N/A'
+        )}
       </span>
       <div className="min-w-0 flex-1">
         <div className="mb-2 flex justify-between gap-2 text-[13px] text-muted-foreground">
@@ -58,7 +64,7 @@ const WeightFigure = ({ req, multipleAccounts, count }: { req: SignatureRequirem
           </span>
           {count && <span className="shrink-0">{count}</span>}
         </div>
-        <SignatureStrip signed={req.known ? req.weight : 0} required={req.threshold} />
+        {req.known && <SignatureStrip signed={req.weight} required={req.threshold} />}
       </div>
     </div>
   );
@@ -83,6 +89,8 @@ export const SignerSelector = ({
   const signedSigners = signers.filter((s) => signedKeys.has(s.key));
   const availableSigners = signers.filter((s) => !signedKeys.has(s.key) && s.key.startsWith('G'));
   const unknownAccounts = requirements.filter((r) => !r.known);
+  // With an account's signers missing, who has signed and who still can is not known
+  const incomplete = loading || unknownAccounts.length > 0;
   const ready = !loading && requirements.length > 0 && requirements.every((r) => r.known && r.weight >= r.threshold);
   const multipleAccounts = requirements.length > 1;
 
@@ -115,7 +123,7 @@ export const SignerSelector = ({
             key={`${req.account}-${req.level}`}
             req={req}
             multipleAccounts={multipleAccounts}
-            count={i === 0 ? `${signedSigners.length} of ${signers.length} signers` : undefined}
+            count={i === 0 ? (incomplete ? 'Signers N/A' : `${signedSigners.length} of ${signers.length} signers`) : undefined}
           />
         ))}
       </div>
@@ -125,7 +133,7 @@ export const SignerSelector = ({
           {(loading || unknownAccounts.length > 0) && (
             <div className="flex flex-col gap-2 px-4 pb-4">
               {loading && <p className="text-[13px] text-muted-foreground">Loading the signers of the accounts this transaction uses…</p>}
-              {unknownAccounts.map((req) => (
+              {!loading && unknownAccounts.map((req) => (
                 <Notice key={req.account} level="warning">
                   Could not load the signers of <span className="font-address">{shortAddress(req.account)}</span>, so its
                   signatures cannot be checked. Make sure the account exists on this network.
@@ -137,7 +145,7 @@ export const SignerSelector = ({
           <h4 className={SUBHEAD}>Current Signatures</h4>
           <ul>
             {signedSigners.length === 0 ? (
-              <li className="border-t border-line px-4 py-3 text-muted-foreground">No signatures yet</li>
+              <li className="border-t border-line px-4 py-3 text-muted-foreground">{incomplete ? 'N/A' : 'No signatures yet'}</li>
             ) : (
               signedSigners.map((signer) => (
                 <SignerRow key={signer.key} signer={signer} signed current={signer.key === currentAccountKey} />
@@ -147,7 +155,9 @@ export const SignerSelector = ({
 
           <h4 className={SUBHEAD}>Available Signers</h4>
           {availableSigners.length === 0 ? (
-            <p className="px-4 pb-3 text-muted-foreground">{signers.length === 0 ? 'No signers to show' : 'All signers have signed'}</p>
+            <p className="px-4 pb-3 text-muted-foreground">
+              {incomplete ? 'N/A' : signers.length === 0 ? 'No signers to show' : 'All signers have signed'}
+            </p>
           ) : (
             <>
               <div className="flex flex-col gap-2 px-4 pb-3">

@@ -37,7 +37,7 @@ export const AddressAutocomplete = ({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   
-  const { entries, searchAddresses, syncAddressBook, isLoading: isAddressBookLoading, needsSync } = useAddressBook(accountPublicKey, network);
+  const { entries, lastSync, searchAddresses, syncAddressBook, isLoading: isAddressBookLoading, needsSync } = useAddressBook(accountPublicKey, network);
   
   // Memoize suggestions to prevent unnecessary recalculations
   const suggestions = useMemo(() => {
@@ -187,7 +187,8 @@ export const AddressAutocomplete = ({
           ) : (
             <div className="p-4 text-center text-muted-foreground">
               <p className="text-sm">
-                {value.trim() ? 'No matching addresses found' : 'No addresses in your address book yet'}
+                {/* Never synced, still syncing or failed: what the book holds is not known */}
+                {!lastSync && entries.length === 0 ? 'N/A' : value.trim() ? 'No matching addresses found' : 'No addresses in your address book yet'}
               </p>
               <p className="mt-1 text-xs">Addresses are automatically added from your transaction history</p>
             </div>
