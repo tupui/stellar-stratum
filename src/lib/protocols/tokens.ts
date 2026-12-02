@@ -8,12 +8,12 @@ export interface TokenMeta {
   icon?: string;
   /** Classic issuer, when the token is a Stellar Asset Contract. */
   issuer?: string;
-  /** False when decimals were assumed rather than resolved. */
+  /** False when decimals were not resolved. */
   known: boolean;
 }
 
-/** Stellar Asset Contracts are always 7-decimal; it's the right guess for an unknown token. */
-export const ASSUMED_DECIMALS = 7;
+/** Stellar Asset Contracts are always 7-decimal. Nothing is assumed about any other token. */
+export const SAC_DECIMALS = 7;
 
 /**
  * Precision of pool LP tokens and DeFindex vault shares. Both contracts report
@@ -56,7 +56,7 @@ export const sacContract = (code: string, issuer: string | undefined, network: N
 /** A token list entry as far as the app can vouch for it. */
 export type ListedToken =
   /** A Stellar Asset Contract: code and issuer are bound to the contract address, decimals are 7. */
-  | { contract: string; sac: true; code: string; issuer?: string; decimals: typeof ASSUMED_DECIMALS }
+  | { contract: string; sac: true; code: string; issuer?: string; decimals: typeof SAC_DECIMALS }
   /** Any other contract: its name and decimals are only what the list claims. */
   | { contract: string; sac: false };
 
@@ -75,12 +75,25 @@ export const checkListedToken = (
   if (issuer || contract === sacContract('XLM', undefined, network)) {
     const claimed = issuer ? code : 'XLM';
     if (!claimed || sacContract(claimed, issuer, network) !== contract) return null;
-    return { contract, sac: true, code: claimed, ...(issuer ? { issuer } : {}), decimals: ASSUMED_DECIMALS };
+    return { contract, sac: true, code: claimed, ...(issuer ? { issuer } : {}), decimals: SAC_DECIMALS };
   }
   // No issuer: a list entry calling itself XLM must be the native contract.
   if (code === 'XLM') return null;
   return { contract, sac: false };
 };
+
+/**
+ * A contract integer in the token's decimals, or, without confirmed token metadata, as it is:
+ * a guessed precision could misstate an amount by orders of magnitude.
+ */
+export const tokenAmount = (raw: string, token: TokenMeta | undefined): string =>
+  token ? formatTokenAmount(raw, token.decimals) : raw;
+
+/** `tokenAmount` with what it counts: "12.5 USDC", or "125000000 raw units of CAG5…JDDH". */
+export const tokenQuantity = (raw: string, contract: string, token: TokenMeta | undefined): string =>
+  token
+    ? `${tokenAmount(raw, token)} ${token.code}`
+    : `${raw} raw units of ${shortenAddress(contract, 4, 4)}`;
 
 /** `CAG5LRYQ…CFAJDDH` — enough to eyeball against a block explorer. */
 export const shortenAddress = (address: string, lead = 6, tail = 6): string =>

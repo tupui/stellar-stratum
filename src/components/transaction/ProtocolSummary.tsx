@@ -77,11 +77,12 @@ const AmountLeg = ({
       <span className="break-all text-[22px] font-semibold tabular-nums">
         {meta.amount(amount.raw, amount.contract)}
       </span>
+      {meta.isRaw(amount.contract) && <span className="text-muted-foreground">raw units of</span>}
       <TokenChip contract={amount.contract} meta={meta} />
     </div>
-    {meta.isAssumed(amount.contract) && (
+    {meta.isRaw(amount.contract) && (
       <p className="text-xs text-warning" title={amount.contract}>
-        Decimals not confirmed — shown at 7 dp
+        Decimals not confirmed
       </p>
     )}
   </div>
@@ -305,9 +306,9 @@ const CallBody = ({ call, meta }: { call: AnalyzedCall; meta: ProtocolMetadata }
           </div>
           <div className="grid gap-2 border-t border-line pt-3">
             <Fact icon={Droplets} label="Slippage floor">
-              {meta.amount(details.minA.raw, details.minA.contract)} {meta.symbol(details.minA.contract)}
+              {meta.quantity(details.minA.raw, details.minA.contract)}
               {' + '}
-              {meta.amount(details.minB.raw, details.minB.contract)} {meta.symbol(details.minB.contract)}
+              {meta.quantity(details.minB.raw, details.minB.contract)}
             </Fact>
             {details.to && <AccountFact label="LP tokens to" value={details.to} source={call.source} />}
             {details.deadline !== undefined && (
@@ -331,9 +332,9 @@ const CallBody = ({ call, meta }: { call: AnalyzedCall; meta: ProtocolMetadata }
           </div>
           <div className="grid gap-2 border-t border-line pt-3">
             <Fact icon={Droplets} label="Receive at least">
-              {meta.amount(details.minA.raw, details.minA.contract)} {meta.symbol(details.minA.contract)}
+              {meta.quantity(details.minA.raw, details.minA.contract)}
               {' + '}
-              {meta.amount(details.minB.raw, details.minB.contract)} {meta.symbol(details.minB.contract)}
+              {meta.quantity(details.minB.raw, details.minB.contract)}
             </Fact>
             {details.to && <AccountFact label="Sent to" value={details.to} source={call.source} />}
             {details.deadline !== undefined && (
@@ -373,7 +374,7 @@ const CallBody = ({ call, meta }: { call: AnalyzedCall; meta: ProtocolMetadata }
                 {details.minAmounts
                   .map((raw, i) => {
                     const asset = vault?.assets[i] ?? details.vault;
-                    return `${meta.amount(raw, asset)} ${meta.symbol(asset)}`;
+                    return meta.quantity(raw, asset);
                   })
                   .join(' + ')}
               </Fact>
@@ -414,7 +415,7 @@ const CallBody = ({ call, meta }: { call: AnalyzedCall; meta: ProtocolMetadata }
                 {details.minAmountsOut
                   .map((raw, i) => {
                     const asset = vault?.assets[i] ?? details.vault;
-                    return `${meta.amount(raw, asset)} ${meta.symbol(asset)}`;
+                    return meta.quantity(raw, asset);
                   })
                   .join(' + ')}
               </Fact>

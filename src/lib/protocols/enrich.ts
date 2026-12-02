@@ -115,7 +115,7 @@ export const loadVaultMeta = (address: string, network: NetworkId): Promise<Vaul
  * decimals would misstate the amount by orders of magnitude. Then come Stellar
  * Asset Contracts from the list, whose code and issuer were checked against the
  * address (with the list's logo), then what the contract itself reported.
- * Anything else is undefined: shown as an address, at an assumed precision.
+ * Anything else is undefined: shown as an address, with amounts in raw units.
  */
 export const resolveToken = (
   contract: string,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Asset, Keypair, Networks } from '@stellar/stellar-sdk';
-import { checkListedToken, sacContract } from './tokens';
+import { checkListedToken, sacContract, tokenAmount, tokenQuantity } from './tokens';
 
 const XLM = 'CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA';
 const USDC_ISSUER = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
@@ -57,5 +57,19 @@ describe('checkListedToken', () => {
 
   it('keeps any other contract without vouching for its name or decimals', () => {
     expect(checkListedToken({ contract: CONTRACT_TOKEN, code: 'EURC' }, 'mainnet')).toEqual({ contract: CONTRACT_TOKEN, sac: false });
+  });
+});
+
+describe('amounts of a token without confirmed decimals', () => {
+  const TOKEN = 'CAG5LRYQ5JVEUI5TEID72EYOVX44TTUJT5BQR2J6J77FH65PCCFAJDDH';
+
+  it('are the contract integer, said to be raw, never a figure at a guessed precision', () => {
+    expect(tokenAmount('125000000', undefined)).toBe('125000000');
+    expect(tokenQuantity('125000000', TOKEN, undefined)).toBe('125000000 raw units of CAG5…JDDH');
+    expect(tokenQuantity('0', TOKEN, undefined)).toBe('0 raw units of CAG5…JDDH');
+  });
+
+  it('are scaled once the decimals are known', () => {
+    expect(tokenQuantity('125000000', TOKEN, { code: 'BLND', decimals: 9, known: true })).toBe('0.125 BLND');
   });
 });

@@ -3,19 +3,21 @@ import type { AnalyzedCall } from '@/lib/protocols/detect';
 import type { NetworkId } from '@/lib/protocols/registry';
 import { loadOnchainToken, loadTokenDirectory, loadVaultMeta, resolveToken, type VaultMeta } from '@/lib/protocols/enrich';
 import { findKnownVault } from '@/lib/protocols/registry';
-import { ASSUMED_DECIMALS, formatTokenAmount, getBuiltinToken, shortenAddress, type TokenMeta } from '@/lib/protocols/tokens';
+import { getBuiltinToken, shortenAddress, tokenAmount, tokenQuantity, type TokenMeta } from '@/lib/protocols/tokens';
 
 const EMPTY: ReadonlyMap<string, TokenMeta> = new Map();
 
 export interface ProtocolMetadata {
   /** Token metadata for a contract address, or undefined if still unknown. */
   token: (contract: string) => TokenMeta | undefined;
-  /** `"1.8179"` — falls back to 7 decimals when the token is unknown. */
+  /** `"1.8179"`, or the contract's own integer while the token's decimals are not confirmed. */
   amount: (raw: string, contract: string) => string;
   /** Display symbol for a token contract. */
   symbol: (contract: string) => string;
-  /** True when the amount above had to assume a decimal precision. */
-  isAssumed: (contract: string) => boolean;
+  /** The amount with its symbol, or "… raw units of" the contract's address. */
+  quantity: (raw: string, contract: string) => string;
+  /** True when the amount above is the contract's own integer. */
+  isRaw: (contract: string) => boolean;
   vault: (address: string) => VaultMeta | undefined;
   /** True while some referenced token is still only an address. */
   resolving: boolean;
@@ -117,9 +119,9 @@ export const useProtocolMetadata = (
       token: confirmed,
       vault: (address: string) => vaults.get(address),
       symbol: (contract: string) => confirmed(contract)?.code ?? shortenAddress(contract, 4, 4),
-      isAssumed: (contract: string) => !confirmed(contract),
-      amount: (raw: string, contract: string) =>
-        formatTokenAmount(raw, confirmed(contract)?.decimals ?? ASSUMED_DECIMALS),
+      isRaw: (contract: string) => !confirmed(contract),
+      amount: (raw: string, contract: string) => tokenAmount(raw, confirmed(contract)),
+      quantity: (raw: string, contract: string) => tokenQuantity(raw, contract, confirmed(contract)),
       resolving: awaitingDirectory,
     };
   }, [directory, onchain, vaults, network, tokenKey, enabled]);

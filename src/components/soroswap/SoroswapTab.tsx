@@ -27,7 +27,7 @@ import {
   type SwapRequest,
 } from '@/lib/protocols/guards';
 import { loadAccountSequence, oraclePrice, readSoroswapPool, readTokenDecimals, type PoolState } from '@/lib/protocols/onchain';
-import { ASSUMED_DECIMALS, checkListedToken, formatUnits, parseUnits, SHARE_DECIMALS, shortenAddress } from '@/lib/protocols/tokens';
+import { SAC_DECIMALS, checkListedToken, formatUnits, parseUnits, SHARE_DECIMALS, shortenAddress } from '@/lib/protocols/tokens';
 import { toPlaces } from '@/lib/valuation';
 import { verifyProtocolTransaction, withExpiry } from '@/lib/protocols/verify';
 import type { AccountData } from '@/lib/stellar';
@@ -124,7 +124,7 @@ const useDecimals = (token: Token | undefined, network: 'mainnet' | 'testnet'): 
     return () => { active = false; };
   }, [contract, network]);
   if (!token) return undefined;
-  return token.sac ? ASSUMED_DECIMALS : read[contract];
+  return token.sac ? SAC_DECIMALS : read[contract];
 };
 
 /** Says why amounts in a token cannot be entered yet, if they cannot. */
@@ -186,8 +186,9 @@ const readAmount = (value: unknown): bigint | null => {
 };
 
 /** Rounded for reading only, never for what gets signed. */
-const formatShort = (raw: bigint | null, decimals: number, places = 4) =>
-  raw === null ? 'N/A' : toPlaces(Number(formatUnits(raw, decimals)), places);
+/** N/A without the amount or the token's decimals. */
+const formatShort = (raw: bigint | null, decimals: number | null | undefined, places = 4) =>
+  raw === null || typeof decimals !== 'number' ? 'N/A' : toPlaces(Number(formatUnits(raw, decimals)), places);
 
 /** A wallet balance as read, or N/A where Horizon does not say. */
 const balanceText = (balance: number | null) => (balance === null ? 'N/A' : formatBalance(balance));
@@ -1214,7 +1215,23 @@ const RemoveLiquidityForm = ({ assets, network, accountPublicKey, onBuild, isBui
     }
   }, [accountPublicKey, network, onError]);
 
-  const decimalsOf = (contract: string) => assets.find((a) => a.contract === contract)?.decimals ?? 7;
+  // Decimals of the tokens held in positions: 7 for a checked Stellar Asset Contract, else
+  // what the token contract reports. Unknown until read, and when it cannot be read.
+  const [readByContract, setReadByContract] = useState<Record<string, number>>({});
+  const isSac = useCallback((contract: string) => assets.some((a) => a.contract === contract && a.sac), [assets]);
+  useEffect(() => {
+    if (!positions) return;
+    let active = true;
+    const held = positions.flatMap((p) => [p.poolInformation.tokenA.address, p.poolInformation.tokenB.address]);
+    for (const contract of new Set(held.filter((c) => !isSac(c)))) {
+      readTokenDecimals(contract, network).then(
+        (decimals) => { if (active) setReadByContract((prev) => ({ ...prev, [contract]: decimals })); },
+        () => {},
+      );
+    }
+    return () => { active = false; };
+  }, [positions, isSac, network]);
+  const decimalsOf = (contract: string) => (isSac(contract) ? SAC_DECIMALS : readByContract[contract]);
 
   const selectedPosition = selectedIndex !== null ? positions?.[selectedIndex] ?? null : null;
   const held = selectedPosition ? readAmount(selectedPosition.userPosition) : null;
