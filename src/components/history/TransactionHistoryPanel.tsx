@@ -14,6 +14,7 @@ import { useAccountHistory } from '@/hooks/useAccountHistory';
 import { getUsdDailyRates, primeUsdRatesForAsset, getFxDailyRates, primeHistoricalFxRates, krakenSymbolFor } from '@/lib/kraken';
 import { amountPrefix, convertFromUSD, formatFiatAmount } from '@/lib/fiat-currencies';
 import { getAssetPrice } from '@/lib/reflector';
+import { holdingValue } from '@/lib/valuation';
 import { FiatSelect, useFiatCurrency } from '@/contexts/FiatCurrencyContext';
 import { assetKey, getBalanceDeltas } from '@/lib/horizon-utils';
 import type { NormalizedTransaction } from '@/lib/horizon-utils';
@@ -31,7 +32,8 @@ interface TransactionHistoryPanelProps {
     asset_issuer?: string;
     balance: string;
   }>;
-  totalPortfolioValueUSD?: number;
+  /** `null` while unknown. */
+  totalPortfolioValueUSD: number | null;
   /** Whether the Activity tab is currently visible. History is only fetched while active. */
   active?: boolean;
 }
@@ -54,7 +56,7 @@ const valuationLegs = (tx: NormalizedTransaction) => tx.category === 'swap'
     ]
   : [{ assetType: tx.assetType, assetCode: tx.assetCode, assetIssuer: tx.assetIssuer, amount: tx.amount }];
 
-export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortfolioValueUSD = 0, active = true }: TransactionHistoryPanelProps) => {
+export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortfolioValueUSD, active = true }: TransactionHistoryPanelProps) => {
   const { network } = useNetwork();
 
   const {
@@ -71,7 +73,7 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
   } = useAccountHistory(accountPublicKey, active);
   
   const { quoteCurrency, getCurrentCurrency } = useFiatCurrency();
-  const formatFiat = (amount: number) => formatFiatAmount(amount, quoteCurrency);
+  const formatFiat = (amount: number | null) => formatFiatAmount(amount, quoteCurrency);
 
   // Filter and selection state
   const [filters, setFilters] = useState<Filters>({
@@ -84,16 +86,17 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
   });
 
   const [showFilters, setShowFilters] = useState(false);
-  const [fiatAmounts, setFiatAmounts] = useState<Map<string, number>>(new Map());
+  // Value of each entry in the quote currency; null when unknown
+  const [fiatAmounts, setFiatAmounts] = useState<Map<string, number | null>>(new Map());
   const [rateInfo, setRateInfo] = useState<Map<string, { assetRate: number; fxRate: number; asset: string }>>(new Map());
   const [fiatLoading, setFiatLoading] = useState<boolean>(true);
   // Today's price per asset (by assetKey) in the quote currency, for the portfolio curve
   const [currentPrices, setCurrentPrices] = useState<Map<string, number>>(new Map());
   const pricedCurrencyRef = useRef<string | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<{ code: string; issuer?: string }>({ code: 'PORTFOLIO' });
-  const [currentPortfolioFiat, setCurrentPortfolioFiat] = useState<number>(0);
-  const [currentXLMFiat, setCurrentXLMFiat] = useState<number>(0);
-  const [currentAssetFiat, setCurrentAssetFiat] = useState<number>(0);
+  // What is held, in the quote currency, tagged with what it was worked out for
+  const [portfolioFiat, setPortfolioFiat] = useState<{ key: string; value: number | null } | null>(null);
+  const [assetFiat, setAssetFiat] = useState<{ key: string; value: number | null } | null>(null);
 
   // Build asset options from balances
   const assetOptions = useMemo(() => {
@@ -138,7 +141,7 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
 
       // Prime once. These are deduped + 24h-cached in localStorage by kraken.ts.
       const [usdToQuote] = await Promise.all([
-        convertFromUSD(1, quoteCurrency),
+        convertFromUSD(1, quoteCurrency).catch(() => null),
         Promise.all([
           ...Array.from(symbols).map(symbol => primeUsdRatesForAsset(symbol).catch(() => {})),
           quoteCurrency !== 'USD'
@@ -153,18 +156,21 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
       const usdRates = new Map(Array.from(symbols).map(symbol => [symbol, getUsdDailyRates(symbol)]));
       const fxRates = quoteCurrency === 'USD' ? null : getFxDailyRates('USD', quoteCurrency);
 
-      const newFiat = new Map<string, number>();
+      const newFiat = new Map<string, number | null>();
       const newRate = new Map<string, { assetRate: number; fxRate: number; asset: string }>();
       const newPrices = new Map<string, number>();
 
       for (const tx of transactions) {
-        // 0 means no value: N/A rows get no rateInfo, so their caption stays hidden.
-        newFiat.set(tx.id, 0);
+        // N/A rows get no rateInfo, so their caption stays hidden. Nothing moved is worth
+        // nothing, price or not.
+        newFiat.set(tx.id, valuationLegs(tx).some((leg) => leg.amount === 0) ? 0 : null);
         for (const leg of valuationLegs(tx)) {
           const symbol = krakenSymbolFor(network, leg.assetType, leg.assetCode, leg.assetIssuer);
           if (!symbol) continue;
           const rates = usdRates.get(symbol)!;
-          newPrices.set(assetKey(leg.assetType, leg.assetCode, leg.assetIssuer), rates.latest * usdToQuote);
+          if (rates.latest > 0 && usdToQuote !== null) {
+            newPrices.set(assetKey(leg.assetType, leg.assetCode, leg.assetIssuer), rates.latest * usdToQuote);
+          }
 
           const assetRate = rates.on(tx.createdAt);
           const fxRate = fxRates ? fxRates.on(tx.createdAt) : 1;
@@ -187,70 +193,43 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
 
   // Convert portfolio value to selected fiat currency
   useEffect(() => {
-    const convertPortfolio = async () => {
-      try {
-        if (quoteCurrency === 'USD') {
-          setCurrentPortfolioFiat(totalPortfolioValueUSD);
-        } else {
-          const converted = await convertFromUSD(totalPortfolioValueUSD, quoteCurrency);
-          setCurrentPortfolioFiat(converted);
-        }
-      } catch {
-        setCurrentPortfolioFiat(totalPortfolioValueUSD);
-      }
-    };
-    convertPortfolio();
+    if (totalPortfolioValueUSD === null) return;
+    let cancelled = false;
+    // A failed FX rate leaves it unknown: the USD figure must not pass for the quote currency
+    convertFromUSD(totalPortfolioValueUSD, quoteCurrency).catch(() => null).then((value) => {
+      if (!cancelled) setPortfolioFiat({ key: quoteCurrency, value });
+    });
+    return () => { cancelled = true; };
   }, [totalPortfolioValueUSD, quoteCurrency]);
+  const currentPortfolioFiat = totalPortfolioValueUSD !== null && portfolioFiat?.key === quoteCurrency
+    ? portfolioFiat.value
+    : null;
 
-  // Compute current XLM balance in fiat for chart anchoring when viewing XLM
+  // What the selected asset's balance is worth now
+  const assetFiatKey = `${selectedAsset.code}:${selectedAsset.issuer ?? ''}:${quoteCurrency}:${network}`;
   useEffect(() => {
-    const computeXLM = async () => {
-      try {
-        const xlm = balances.find(b => b.asset_type === 'native');
-        const qty = xlm ? parseFloat(xlm.balance) : 0;
-        if (!qty || Number.isNaN(qty)) { setCurrentXLMFiat(0); return; }
-        const usd = await getAssetPrice('XLM', undefined, network);
-        const valueUSD = (usd || 0) * qty;
-        if (quoteCurrency === 'USD') setCurrentXLMFiat(valueUSD);
-        else setCurrentXLMFiat(await convertFromUSD(valueUSD, quoteCurrency));
-      } catch {
-        setCurrentXLMFiat(0);
-      }
+    if (selectedAsset.code === 'PORTFOLIO') return;
+    let cancelled = false;
+    const line = balances.find((b) => selectedAsset.code === 'XLM' && !selectedAsset.issuer
+      ? b.asset_type === 'native'
+      : b.asset_code === selectedAsset.code && b.asset_issuer === selectedAsset.issuer);
+    const quantity = line ? parseFloat(line.balance) : NaN;
+    const worth = async () => {
+      const price = quantity === 0 ? 0 : await getAssetPrice(selectedAsset.code, selectedAsset.issuer, network);
+      const valueUSD = holdingValue(quantity, price);
+      return valueUSD === null || valueUSD === 0 ? valueUSD : convertFromUSD(valueUSD, quoteCurrency);
     };
-    computeXLM();
-  }, [balances, quoteCurrency, network]);
-
-  // Compute current selected asset balance in fiat
-  useEffect(() => {
-    const computeCurrentAsset = async () => {
-      try {
-        if (selectedAsset.code === 'PORTFOLIO' || selectedAsset.code === 'XLM') {
-          setCurrentAssetFiat(0);
-          return;
-        }
-        
-        const asset = balances.find(b => 
-          b.asset_code === selectedAsset.code && 
-          b.asset_issuer === selectedAsset.issuer
-        );
-        const qty = asset ? parseFloat(asset.balance) : 0;
-        if (!qty || Number.isNaN(qty)) { setCurrentAssetFiat(0); return; }
-
-        const usd = await getAssetPrice(selectedAsset.code, selectedAsset.issuer, network);
-        const valueUSD = (usd || 0) * qty;
-        if (quoteCurrency === 'USD') setCurrentAssetFiat(valueUSD);
-        else setCurrentAssetFiat(await convertFromUSD(valueUSD, quoteCurrency));
-      } catch {
-        setCurrentAssetFiat(0);
-      }
-    };
-    computeCurrentAsset();
-  }, [balances, selectedAsset, quoteCurrency, network]);
+    worth().catch(() => null).then((value) => {
+      if (!cancelled) setAssetFiat({ key: assetFiatKey, value });
+    });
+    return () => { cancelled = true; };
+  }, [balances, selectedAsset, quoteCurrency, network, assetFiatKey]);
+  const currentAssetFiat = assetFiat?.key === assetFiatKey ? assetFiat.value : null;
 
   // Asset the list and chart are narrowed to; null for the whole portfolio
   const selectedKey = selectedAsset.code === 'PORTFOLIO'
     ? null
-    : selectedAsset.code === 'XLM'
+    : selectedAsset.code === 'XLM' && !selectedAsset.issuer
       ? 'native'
       : assetKey('credit', selectedAsset.code, selectedAsset.issuer);
 
@@ -341,31 +320,35 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
   // What a transaction did to the charted balance: the selected asset's change,
   // or for the portfolio every change valued at today's price. One price basis
   // keeps the curve consistent with today's value, and makes swaps roughly neutral.
-  const chartDelta = useCallback((tx: NormalizedTransaction) =>
-    getBalanceDeltas(tx).reduce((sum, delta) => {
+  // null when that change is unknown: a merge, or an asset whose price did not load.
+  // Assets without a price history of their own are left out of the portfolio curve.
+  const chartDelta = useCallback((tx: NormalizedTransaction): number | null => {
+    // A merge moves XLM, in an amount Horizon doesn't list with the operation
+    if (tx.type === 'account_merge') return selectedKey === null || selectedKey === 'native' ? null : 0;
+    let sum = 0;
+    for (const delta of getBalanceDeltas(tx)) {
       const key = assetKey(delta.assetType, delta.assetCode, delta.assetIssuer);
-      if (selectedKey === null) return sum + delta.amount * (currentPrices.get(key) ?? 0);
-      return key === selectedKey ? sum + delta.amount : sum;
-    }, 0),
-  [selectedKey, currentPrices]);
+      if (selectedKey !== null) {
+        if (key === selectedKey) sum += delta.amount;
+        continue;
+      }
+      const price = currentPrices.get(key);
+      if (price !== undefined) sum += delta.amount * price;
+      else if (krakenSymbolFor(network, delta.assetType, delta.assetCode, delta.assetIssuer)) return null;
+    }
+    return sum;
+  }, [selectedKey, currentPrices, network]);
 
   // Current balance for selected asset
   const currentBalance = useMemo(() => {
-    if (selectedAsset.code === 'XLM') {
-      const xlmBal = balances.find(b => b.asset_type === 'native');
-      return xlmBal ? parseFloat(xlmBal.balance) : 0;
-    }
     if (selectedAsset.code === 'PORTFOLIO') {
       return currentPortfolioFiat; // used only when fiatMode is true for portfolio
     }
-    const b = balances.find(b => b.asset_code === selectedAsset.code && b.asset_issuer === selectedAsset.issuer);
-    return b ? parseFloat(b.balance) : 0;
-  }, [balances, selectedAsset, currentPortfolioFiat]);
-
-  // The value above the chart; 0 means it has no price, as on Balances.
-  const shownFiat = selectedAsset.code === 'PORTFOLIO'
-    ? currentPortfolioFiat
-    : selectedAsset.code === 'XLM' ? currentXLMFiat : currentAssetFiat;
+    const line = balances.find((b) => selectedKey === 'native'
+      ? b.asset_type === 'native'
+      : b.asset_code === selectedAsset.code && b.asset_issuer === selectedAsset.issuer);
+    return line ? parseFloat(line.balance) : null;
+  }, [balances, selectedAsset, selectedKey, currentPortfolioFiat]);
 
   // With nothing to show, a failed load takes the whole panel; otherwise the
   // loaded history stays and the error is shown inline.
@@ -573,7 +556,7 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
             <FiatSelect />
           </div>
           <div className="mt-2">
-            <Figure value={shownFiat > 0 ? formatFiat(shownFiat) : 'N/A'} />
+            <Figure value={formatFiat(selectedAsset.code === 'PORTFOLIO' ? currentPortfolioFiat : currentAssetFiat)} />
           </div>
         </div>
 

@@ -7,6 +7,7 @@ import { Spinner } from '@/components/brand/Mark';
 import { Notice } from '@/components/brand/Shell';
 import { AssetIcon } from './AssetIcon';
 import { useAssetPrices } from '@/hooks/useAssetPrices';
+import { totalValue } from '@/lib/valuation';
 import { getLastFetchTimestamp } from '@/lib/reflector';
 import { Figure } from '@/components/Figure';
 import { amountPrefix, getFxRate } from '@/lib/fiat-currencies';
@@ -94,7 +95,7 @@ export const AssetBalancePanel = ({
 
   // Filter assets based on hide small balances toggle (memoized for performance)
   const visibleAssets = useMemo(() =>
-    hideSmallBalances ? assetsWithPrices.filter((asset) => asset.valueUSD >= 1) : assetsWithPrices,
+    hideSmallBalances ? assetsWithPrices.filter((asset) => (asset.valueUSD ?? 0) >= 1) : assetsWithPrices,
     [hideSmallBalances, assetsWithPrices]
   );
 
@@ -109,10 +110,13 @@ export const AssetBalancePanel = ({
 
   // Portfolio breakdown in USD (unfiltered — the toggle only hides rows, not value)
   const defindexTotalUSD = useMemo(
-    () => assetsWithPrices.reduce((sum, a) => (a.source === 'defindex' && a.priceUSD > 0 ? sum + (a.valueUSD || 0) : sum), 0),
+    () => totalValue(assetsWithPrices.filter((a) => a.source === 'defindex').map((a) => a.valueUSD)),
     [assetsWithPrices]
   );
-  const walletTotalUSD = totalValueUSD - defindexTotalUSD;
+  const walletTotalUSD = useMemo(
+    () => totalValue(assetsWithPrices.filter((a) => a.source !== 'defindex').map((a) => a.valueUSD)),
+    [assetsWithPrices]
+  );
   const hasDefindexPositions = assetsWithPrices.some(a => a.source === 'defindex');
 
   // Load the quote currency's FX rate; re-read the (5 min cached) rate whenever prices refresh.
@@ -140,15 +144,10 @@ export const AssetBalancePanel = ({
     if (price < 1) return `${symbol}${price.toFixed(4)}`;
     return `${symbol}${price.toFixed(2)}`;
   };
-  const formatSubTotal = (usdValue: number): string =>
-    `${symbol}${toQuote(usdValue).toLocaleString(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    })}`;
-  const formatValue = (usdValue: number): string => {
-    if (usdValue === 0) return 'N/A';
+  const formatValue = (usdValue: number | null): string => {
+    if (usdValue === null) return 'N/A';
     const value = toQuote(usdValue);
-    if (value < 0.01) return `<${symbol}0.01`;
+    if (value > 0 && value < 0.01) return `<${symbol}0.01`;
     return `${symbol}${value.toLocaleString(undefined, {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
@@ -225,10 +224,10 @@ export const AssetBalancePanel = ({
   );
 
   // A group of DeFindex deposits or wallet assets, under its own heading when both are held
-  const groupHeading = (label: string, totalUSD: number) => (
+  const groupHeading = (label: string, totalUSD: number | null) => (
     <li className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
       <span className="sub">{label}</span>
-      <span className="font-amount text-[15px] tabular-nums">{formatSubTotal(totalUSD)}</span>
+      <span className="font-amount text-[15px] tabular-nums">{formatValue(totalUSD)}</span>
     </li>
   );
 
@@ -270,11 +269,11 @@ export const AssetBalancePanel = ({
             <div className="well mt-4 grid grid-cols-2 gap-3">
               <div>
                 <p className="field-label">Deposited in DeFindex</p>
-                <p className="font-amount text-[15px] tabular-nums">{formatSubTotal(defindexTotalUSD)}</p>
+                <p className="font-amount text-[15px] tabular-nums">{formatValue(defindexTotalUSD)}</p>
               </div>
               <div>
                 <p className="field-label">Available in Wallet</p>
-                <p className="font-amount text-[15px] tabular-nums">{formatSubTotal(walletTotalUSD)}</p>
+                <p className="font-amount text-[15px] tabular-nums">{formatValue(walletTotalUSD)}</p>
               </div>
             </div>
           )}

@@ -91,11 +91,12 @@ export const amountPrefix = ({ code, symbol }: Pick<FiatCurrency, 'code' | 'symb
   DRAWN.test(symbol) ? symbol : `${code}\u00a0`;
 
 // Format `amount` in `currencyCode` using Intl.NumberFormat, with a safe fallback.
-export const formatFiatAmount = (amount: number, currencyCode: string): string => {
+// An unknown amount (`null`, or not a value a balance can have) reads N/A, never zero.
+export const formatFiatAmount = (amount: number | null, currencyCode: string): string => {
+  if (amount === null || Number.isNaN(amount) || amount < 0) return 'N/A';
   const code = currencyCode?.toUpperCase();
   const info = CURRENCY_INFO[code];
   const symbol = info ? amountPrefix({ code, symbol: info.symbol }) : '$';
-  if (!Number.isFinite(amount) || amount < 0) return `${symbol}0.00`;
   if (amount > Number.MAX_SAFE_INTEGER) return `${symbol}∞`;
   try {
     const options = {
@@ -180,7 +181,7 @@ export const getFxRate = async (targetCurrency: string): Promise<number> => {
 // Convert a USD amount to `targetCurrency`. Rejects when the rate is unavailable,
 // so callers can show the USD amount with a '$' instead of the target's symbol.
 export const convertFromUSD = async (usdAmount: number, targetCurrency: string): Promise<number> => {
-  if (!Number.isFinite(usdAmount) || usdAmount < 0) return 0;
+  if (!Number.isFinite(usdAmount) || usdAmount < 0) throw new Error('Not an amount');
   if (targetCurrency === 'USD') return usdAmount;
 
   // rate = USD per 1 target unit ⇒ target = USD / rate

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { getAssetPrice, clearPriceCache } from '@/lib/reflector';
 import { useNetwork } from '@/contexts/NetworkContext';
+import { holdingValue, totalValue } from '@/lib/valuation';
 
 interface AssetBalance {
   asset_type: string;
@@ -15,7 +16,7 @@ interface AssetBalance {
 
 interface AssetWithPrice extends AssetBalance {
   priceUSD: number; // -1 = loading, 0 = unavailable, >0 = resolved
-  valueUSD: number;
+  valueUSD: number | null; // null = unknown, 0 = nothing held
   symbol: string;
 }
 
@@ -46,11 +47,10 @@ export const useAssetPrices = (balances: AssetBalance[]) => {
   const resolvePrices = useCallback(async () => {
     const run = ++latestRun.current;
     const toRow = (b: AssetBalance, priceUSD: number): AssetWithPrice => {
-      const balanceNum = parseFloat(b.balance);
       return {
         ...b,
         priceUSD,
-        valueUSD: priceUSD > 0 && Number.isFinite(balanceNum) ? priceUSD * balanceNum : 0,
+        valueUSD: holdingValue(parseFloat(b.balance), priceUSD),
         symbol: symbolFor(b),
       };
     };
@@ -89,7 +89,7 @@ export const useAssetPrices = (balances: AssetBalance[]) => {
       const priceMap = new Map<string, number>(priceEntries);
 
       const resolved = memoizedBalances.map((b) => toRow(b, priceMap.get(assetKey(b)) ?? 0));
-      resolved.sort((a, b) => (b.valueUSD || 0) - (a.valueUSD || 0));
+      resolved.sort((a, b) => (b.valueUSD ?? -1) - (a.valueUSD ?? -1));
       setAssetsWithPrices(resolved);
     } catch (err) {
       if (run === latestRun.current) setError(err instanceof Error ? err.message : 'Failed to fetch asset prices');
@@ -109,9 +109,9 @@ export const useAssetPrices = (balances: AssetBalance[]) => {
     resolvePrices();
   }, [resolvePrices, refreshKey]);
 
-  // Total only counts resolved (>0) prices; -1 (loading) and 0 (unavailable) are excluded
+  // An account always holds at least XLM: no rows means nothing is loaded yet
   const totalValueUSD = useMemo(
-    () => assetsWithPrices.reduce((sum, a) => (a.priceUSD > 0 ? sum + (a.valueUSD || 0) : sum), 0),
+    () => (assetsWithPrices.length === 0 ? null : totalValue(assetsWithPrices.map((a) => a.valueUSD))),
     [assetsWithPrices]
   );
 

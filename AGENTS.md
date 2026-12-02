@@ -6,6 +6,8 @@ A dapp to manage Stellar multisig accounts. How it is used, screen by screen, is
 
 ## Rules
 
+- A real zero reads 0. A value that is unknown, not loaded or failed reads N/A, never 0, and nothing
+  the app decides treats it as 0. In code it is `null`, not a number (`lib/valuation.ts`).
 - Tests and scripts use testnet only. The end-to-end tests fail on any request to a mainnet endpoint,
   and no script reads from mainnet either.
 - Design, code and docs change together. A change to what a screen shows or says updates its board

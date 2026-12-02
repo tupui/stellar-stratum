@@ -14,6 +14,7 @@ import {
 import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
 import { format, subDays, startOfDay, endOfDay, startOfMonth } from 'date-fns';
 import { NormalizedTransaction } from '@/lib/horizon-utils';
+import { balancesBefore } from '@/lib/valuation';
 
 // SVG text attributes cannot read CSS variables, so the stack is spelled out (same as --font-mono).
 const MONO_FONT = "'Victor Mono Variable', ui-monospace, SFMono-Regular, monospace";
@@ -23,10 +24,11 @@ const LINE = 'hsl(var(--line))';
 
 interface TransactionChartProps {
   transactions: NormalizedTransaction[];
-  /** Signed change a transaction made to the charted balance; 0 when it did not touch it. */
-  getDelta: (tx: NormalizedTransaction) => number;
+  /** Signed change a transaction made to the charted balance: 0 when it did not touch it, null when unknown. */
+  getDelta: (tx: NormalizedTransaction) => number | null;
   onRequestMoreData?: () => void;
-  currentBalance?: number;
+  /** null while unknown. */
+  currentBalance: number | null;
   assetSymbol?: string;
   fiatMode?: boolean;
   fiatSymbol?: string;
@@ -36,7 +38,8 @@ type TimeRange = '7d' | '30d' | '90d' | '1y' | 'all';
 
 interface ChartDataPoint {
   date: string;
-  balance: number;
+  /** null where it is unknown: a gap in the curve, never a point at zero. */
+  balance: number | null;
   timestamp: number;
 }
 
@@ -44,7 +47,7 @@ export const TransactionChart = ({
   transactions,
   getDelta,
   onRequestMoreData,
-  currentBalance = 0,
+  currentBalance,
   assetSymbol = 'XLM',
   fiatMode = false,
   fiatSymbol = '$'
@@ -65,7 +68,7 @@ export const TransactionChart = ({
   );
 
   const chartData = useMemo(
-    () => buildBalancePoints(moves, dateRange, selectedRange, Number(currentBalance) || 0),
+    () => buildBalancePoints(moves, dateRange, selectedRange, currentBalance),
     [moves, dateRange, selectedRange, currentBalance],
   );
 
@@ -170,11 +173,13 @@ export const TransactionChart = ({
           {format(dateRange.start, 'MMM dd, yyyy')} - {format(dateRange.end, 'MMM dd, yyyy')}
         </span>
         <span>•</span>
-        <span>{aggregatedData.length} data points</span>
+        <span>{aggregatedData.filter((point) => point.balance !== null).length} data points</span>
       </div>
 
       <div className="mt-4 h-64 w-full font-amount tabular-nums">
-        {aggregatedData.length > 0 ? (
+        {aggregatedData.length > 0 && aggregatedData.every((point) => point.balance === null) ? (
+          <div className="flex h-full items-center justify-center text-muted-foreground">N/A</div>
+        ) : aggregatedData.length > 0 ? (
           <ResponsiveContainer width="100%" height={256} debounce={100}>
             <LineChart data={aggregatedData} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
               <CartesianGrid stroke={LINE} />
@@ -267,7 +272,7 @@ export const TransactionChart = ({
 
 // A data point: a small white square, like a pixel of the curve
 const SquareDot = ({ cx, cy, index }: { cx?: number; cy?: number; index?: number }) =>
-  cx === undefined || cy === undefined
+  cx == null || cy == null
     ? <g key={index} />
     : <rect key={index} x={cx - 2.5} y={cy - 2.5} width={5} height={5} fill={WHITE} />;
 
@@ -290,38 +295,28 @@ function getDateRange(range: TimeRange, offset: number, oldest?: number) {
 
 // Rebuild the balance over a window from today's balance and the time-ordered moves.
 function buildBalancePoints(
-  moves: Array<{ timestamp: number; delta: number }>,
+  moves: Array<{ timestamp: number; delta: number | null }>,
   window: { start: Date; end: Date },
   range: TimeRange,
-  currentBalance: number,
+  currentBalance: number | null,
 ): ChartDataPoint[] {
   const start = window.start.getTime();
   const end = window.end.getTime();
-  const point = (timestamp: number, balance: number): ChartDataPoint => ({
+  // balances[i] is the balance before the i-th move since the window opened, the last one today's
+  const since = moves.filter(move => move.timestamp >= start);
+  const balances = balancesBefore(currentBalance, since.map(move => move.delta));
+  const point = (timestamp: number, balance: number | null): ChartDataPoint => ({
     date: format(timestamp, getDateFormat(range)),
-    // Movements we can't see (fees, DEX offers, claims) can push a rebuilt balance below zero
-    balance: Math.max(0, balance),
+    balance,
     timestamp,
   });
 
-  // Balance at the end of the window: undo everything that happened after it
-  let balance = currentBalance;
-  for (const move of moves) {
-    if (move.timestamp > end) balance -= move.delta;
-  }
-  const endBalance = balance;
-
-  // Then walk back through the window to its opening balance
-  const inWindow = moves.filter(move => move.timestamp >= start && move.timestamp <= end);
-  for (const move of inWindow) balance -= move.delta;
-
-  const points = [point(start, balance)];
-  for (const move of inWindow) {
-    balance += move.delta;
-    points.push(point(move.timestamp, balance));
-  }
-  points.push(point(end, endBalance));
-  return points;
+  const inWindow = since.filter(move => move.timestamp <= end);
+  return [
+    point(start, balances[0]),
+    ...inWindow.map((move, i) => point(move.timestamp, balances[i + 1])),
+    point(end, balances[inWindow.length]),
+  ];
 }
 
 function getDateFormat(range: TimeRange): string {

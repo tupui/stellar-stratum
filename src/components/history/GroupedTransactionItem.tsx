@@ -26,10 +26,10 @@ import { operationLabel } from '@/lib/labels';
 
 interface GroupedTransactionItemProps {
   groupedTx: GroupedTransaction;
-  fiatAmounts: Map<string, number>;
+  fiatAmounts: Map<string, number | null>;
   rateInfo: Map<string, { assetRate: number; fxRate: number; asset: string }>;
   fiatLoading: boolean;
-  formatFiatAmount: (amount: number) => string;
+  formatFiatAmount: (amount: number | null) => string;
   truncateAddress: (address?: string | null) => string;
   /** Addresses this account has paid; other senders may be look-alike spam. */
   paidCounterparties: Set<string>;
@@ -90,13 +90,14 @@ export const GroupedTransactionItem = ({
     </>
   );
 
-  // Fiat value of one or more entries: '—' when they move no amount, N/A when
-  // any of them has no price (unknown asset or no rate for that day).
+  // Fiat value of one or more entries: '—' when they move no funds, N/A when what any of
+  // them moved is unknown (an account merge) or has no price for that day.
   const renderFiat = (txs: NormalizedTransaction[]) => {
-    if (!txs.some(tx => (tx.amount ?? 0) > 0)) return '—';
+    if (!txs.some(tx => tx.category === 'transfer' || tx.category === 'swap')) return '—';
     if (fiatLoading || txs.some(tx => !fiatAmounts.has(tx.id))) return <Spinner size={12} />;
-    if (txs.some(tx => !(fiatAmounts.get(tx.id)! > 0))) return <span className="text-muted-foreground">N/A</span>;
-    return formatFiatAmount(txs.reduce((sum, tx) => sum + fiatAmounts.get(tx.id)!, 0));
+    const values = txs.map(tx => fiatAmounts.get(tx.id)!);
+    if (values.includes(null)) return <span className="text-muted-foreground">N/A</span>;
+    return formatFiatAmount(values.reduce<number>((sum, value) => sum + value!, 0));
   };
 
   const renderRate = (tx: NormalizedTransaction) => {

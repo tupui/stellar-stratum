@@ -13,7 +13,18 @@ describe('currency signs', () => {
 
   it('shows the code of a currency whose sign they lack', () => {
     expect(plain(formatFiatAmount(4362.03, 'INR'))).toBe('INR 4,362.03');
-    expect(plain(formatFiatAmount(-1, 'KRW'))).toBe('KRW 0.00');
     expect(plain(amountPrefix({ code: 'INR', symbol: '₹' }))).toBe('INR ');
+  });
+});
+
+describe('an amount that is zero or unknown', () => {
+  it('writes a real zero as zero', () => {
+    expect(formatFiatAmount(0, 'USD')).toBe('$0.00');
+  });
+
+  it('writes N/A for what is not known', () => {
+    expect(formatFiatAmount(null, 'USD')).toBe('N/A');
+    expect(formatFiatAmount(NaN, 'USD')).toBe('N/A');
+    expect(formatFiatAmount(-1, 'USD')).toBe('N/A');
   });
 });

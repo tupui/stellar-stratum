@@ -49,8 +49,11 @@ const groupTransactions = (transactions: NormalizedTransaction[]): GroupedTransa
     ? { ...run[0], isGrouped: false, count: 1 }
     : {
         ...run[0],
-        // Summed in stroops so float error doesn't show up as a stray 7th decimal
-        amount: run.reduce((sum, t) => sum + Math.round((t.amount || 0) * 1e7), 0) / 1e7,
+        // Summed in stroops so float error doesn't show up as a stray 7th decimal. One
+        // member of unknown amount (an account merge) leaves the group's unknown.
+        amount: run.some((t) => t.amount === undefined)
+          ? undefined
+          : run.reduce((sum, t) => sum + Math.round(t.amount! * 1e7), 0) / 1e7,
         isGrouped: true,
         count: run.length,
         groupedTransactions: run,
