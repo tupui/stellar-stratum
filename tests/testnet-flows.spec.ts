@@ -173,6 +173,47 @@ test('2-of-2 multisig: one signature is not enough, two are', async ({ page }) =
   expect(blocked).toEqual([]);
 });
 
+test('balances: an unknown value is neither hidden nor zero, an unpriced holding makes the total at least', async ({ page }) => {
+  const A = Keypair.random();
+  const issuer = Keypair.random();
+  await Promise.all([fund(A), fund(issuer)]);
+  const [HELD, EMPTY] = [new Asset('TOKEN', issuer.publicKey()), new Asset('ZERO', issuer.publicKey())];
+  const trust = new TransactionBuilder(await horizon.loadAccount(A.publicKey()), { fee: '1000', networkPassphrase: Networks.TESTNET })
+    .addOperation(Operation.changeTrust({ asset: HELD }))
+    .addOperation(Operation.changeTrust({ asset: EMPTY }))
+    .setTimeout(60)
+    .build();
+  trust.sign(A);
+  await horizon.submitTransaction(trust);
+  const payment = new TransactionBuilder(await horizon.loadAccount(issuer.publicKey()), { fee: '1000', networkPassphrase: Networks.TESTNET })
+    .addOperation(Operation.payment({ destination: A.publicKey(), asset: HELD, amount: '100' }))
+    .setTimeout(60)
+    .build();
+  payment.sign(issuer);
+  await horizon.submitTransaction(payment);
+  const blocked = await guardMainnet(page);
+
+  await openAccount(page, A.publicKey());
+  const balances = page.getByRole('region', { name: 'Asset Balances' });
+  const assets = page.getByRole('list', { name: 'Assets' });
+  const row = (name: string) => assets.getByRole('listitem').filter({ hasText: name });
+  // The price oracle is out of reach: XLM's value and the total are unknown, the empty line is worth 0
+  await expect(row('Stellar Lumens')).toContainText('N/A', { timeout: 30_000 });
+  await expect(row('ZERO')).toContainText('$0.00');
+  await expect(balances.getByRole('img', { name: 'at least' })).toHaveCount(0);
+  await page.getByRole('switch', { name: 'Hide < $1' }).click();
+  await expect(row('ZERO')).toHaveCount(0);
+  await expect(row('Stellar Lumens')).toBeVisible();
+  await expect(row('TOKEN')).toBeVisible();
+
+  // With a recent XLM price and none for TOKEN, the total is XLM's worth or more
+  await page.evaluate(() => localStorage.setItem('stellar_asset_prices_v2', JSON.stringify({ XLM: { price: 0.125, timestamp: Date.now() } })));
+  await page.reload();
+  await expect(balances.getByRole('img', { name: 'at least' })).toBeVisible({ timeout: 30_000 });
+  await expect(row('TOKEN')).toContainText('N/A');
+  expect(blocked).toEqual([]);
+});
+
 test('Refractor share link opens the transaction on testnet', async ({ page }) => {
   const A = Keypair.random();
   await fund(A);
