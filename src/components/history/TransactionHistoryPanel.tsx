@@ -362,6 +362,11 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
     return b ? parseFloat(b.balance) : 0;
   }, [balances, selectedAsset, currentPortfolioFiat]);
 
+  // The value above the chart; 0 means it has no price, as on Balances.
+  const shownFiat = selectedAsset.code === 'PORTFOLIO'
+    ? currentPortfolioFiat
+    : selectedAsset.code === 'XLM' ? currentXLMFiat : currentAssetFiat;
+
   // With nothing to show, a failed load takes the whole panel; otherwise the
   // loaded history stays and the error is shown inline.
   if (error && transactions.length === 0) {
@@ -568,11 +573,7 @@ export const TransactionHistoryPanel = ({ accountPublicKey, balances, totalPortf
             <FiatSelect />
           </div>
           <div className="mt-2">
-            <Figure
-              value={selectedAsset.code === 'PORTFOLIO'
-                ? (currentPortfolioFiat > 0 ? formatFiat(currentPortfolioFiat) : 'N/A')
-                : selectedAsset.code === 'XLM' ? formatFiat(currentXLMFiat) : formatFiat(currentAssetFiat)}
-            />
+            <Figure value={shownFiat > 0 ? formatFiat(shownFiat) : 'N/A'} />
           </div>
         </div>
 
