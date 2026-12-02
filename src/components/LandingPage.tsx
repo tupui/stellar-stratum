@@ -37,25 +37,26 @@ export const LandingPage = ({
         }
       />
 
-      {/* phone: the summit, then the words; desktop: the words beside the summit */}
-      <Wrap className="flex flex-1 flex-col gap-4 pb-8 pt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_440px] lg:items-center lg:gap-16 lg:py-12">
-        <picture className="flex justify-center lg:order-2">
+      {/* phone: the summit, then the words; desktop: the words beside the summit. On the phone the
+          summit takes the height the words leave, up to its own, so the page fits one screen. */}
+      <Wrap className="flex flex-1 flex-col gap-4 pb-6 pt-4 short:gap-3 short:pb-4 short:pt-2 lg:grid lg:grid-cols-[minmax(0,1fr)_440px] lg:items-center lg:gap-16 lg:py-12">
+        <picture className="relative max-h-[246px] min-h-24 flex-[1_1_0] short:min-h-20 lg:order-2 lg:flex lg:max-h-none lg:min-h-0 lg:justify-center">
           <source media="(min-width: 1024px)" srcSet={`${BRAND}summit-desktop.svg`} width={440} height={357} />
           <img
             src={`${BRAND}summit-phone.svg`}
             alt=""
             width={358}
             height={246}
-            className="crt-on h-auto max-w-full"
+            className="crt-on absolute inset-0 size-full object-contain lg:static lg:h-auto lg:w-auto lg:max-w-full"
           />
         </picture>
 
-        <div className="flex flex-col gap-4 lg:gap-6">
-          <div className="mt-2 flex flex-col gap-3 lg:mt-0 lg:gap-6">
+        <div className="flex flex-col gap-4 short:gap-3 lg:gap-6">
+          <div className="mt-2 flex flex-col gap-3 short:mt-0 lg:mt-0 lg:gap-6">
             <span className="font-pix text-xl leading-none tracking-[0.02em] text-muted-foreground">
               Multi-Signature Transactions Made Simple
             </span>
-            <h1 className="font-pix text-[64px] font-normal leading-[0.9] tracking-[0.005em] min-[1120px]:text-[88px]">
+            <h1 className="font-pix text-[64px] font-normal leading-[0.9] tracking-[0.005em] max-sm:text-[min(64px,calc((100vw-32px)/5.6))] min-[1120px]:text-[88px]">
               Nobody summits<br className="hidden lg:inline" /> alone.
             </h1>
           </div>

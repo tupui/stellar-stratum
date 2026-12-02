@@ -12,9 +12,9 @@ export const Footer = () => {
   return (
     <footer className="border-t border-line bg-ink">
       {/* the operator line, then the legal links: on the phone and on desktop alike */}
-      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-2.5 px-4 pb-7 pt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-8 sm:py-5">
+      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-0.5 px-4 pb-2 pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-8 sm:py-5">
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Stellar Stratum is operated by{' '}
+          Operated by{' '}
           <a
             href="https://consulting-manao.com/"
             target="_blank"
@@ -23,7 +23,6 @@ export const Footer = () => {
           >
             Consulting Manao GmbH
           </a>
-          . The Stellar Development Foundation does not operate it.
         </p>
         <nav aria-label="Legal" className="-mx-2 flex shrink-0 gap-2">
           {LEGAL_PAGES.map(({ to, label }) => (

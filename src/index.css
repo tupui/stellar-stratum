@@ -11,6 +11,9 @@
 
 @import "tailwindcss";
 
+/* A phone held upright with little height (iPhone SE): the landing tightens to fit one screen. */
+@custom-variant short (@media (max-width: 1023px) and (max-height: 760px));
+
 @theme {
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));

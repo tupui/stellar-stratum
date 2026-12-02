@@ -21,6 +21,9 @@ A watch-only account can build transactions and collect signatures from other de
 cannot sign itself. A muxed address (M…) opens the account behind it. The URL keeps the account,
 network and current view, so any screen can be reloaded or shared.
 
+On a phone the landing page fits one screen, as the installed app opens: the summit gives up
+height first, down to a small logo on an iPhone SE.
+
 ## Dashboard
 
 - **Balances**: every asset with its issuer, valued with Reflector prices (assets are matched by
