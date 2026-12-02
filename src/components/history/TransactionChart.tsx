@@ -14,7 +14,7 @@ import {
 import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
 import { format, subDays, startOfDay, endOfDay, startOfMonth } from 'date-fns';
 import { NormalizedTransaction } from '@/lib/horizon-utils';
-import { balancesBefore } from '@/lib/valuation';
+import { balancesBefore, toPlaces } from '@/lib/valuation';
 
 // SVG text attributes cannot read CSS variables, so the stack is spelled out (same as --font-mono).
 const MONO_FONT = "'Victor Mono Variable', ui-monospace, SFMono-Regular, monospace";
@@ -219,7 +219,11 @@ export const TransactionChart = ({
                 tick={{ fontSize: 10, fontFamily: MONO_FONT, fill: MUTED }}
                 stroke={LINE}
                 tickLine={{ stroke: LINE }}
-                tickFormatter={(value) => `${Number(value).toFixed(1)}`}
+                // Ticks under 0.1 keep the places they need: rounded to one they would all read 0.0
+                tickFormatter={(value) => {
+                  const tick = Number(value);
+                  return tick > 0 && tick < 0.1 ? tick.toFixed(7).replace(/0+$/, '') : tick.toFixed(1);
+                }}
               />
               <Tooltip
                 contentStyle={{
@@ -234,7 +238,7 @@ export const TransactionChart = ({
                 cursor={{ stroke: 'hsl(var(--line-2))' }}
                 wrapperStyle={{ fontFamily: MONO_FONT }}
                 formatter={(value: number | string) => [
-                  fiatMode ? `${Number(value).toFixed(2)} ${fiatSymbol}` : `${Number(value).toFixed(7)} ${assetSymbol}`,
+                  fiatMode ? `${toPlaces(Number(value), 2)} ${fiatSymbol}` : `${toPlaces(Number(value), 7)} ${assetSymbol}`,
                   'Balance'
                 ]}
                 labelFormatter={(label, payload) => {

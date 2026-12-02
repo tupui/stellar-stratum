@@ -17,6 +17,7 @@ import { apiAmount, apiErrorMessage } from '@/lib/protocols/api';
 import { slippageFloor } from '@/lib/protocols/guards';
 import { loadAccountSequence } from '@/lib/protocols/onchain';
 import { formatUnits, parseUnits, SHARE_DECIMALS } from '@/lib/protocols/tokens';
+import { toPlaces } from '@/lib/valuation';
 import { verifyProtocolTransaction, withExpiry } from '@/lib/protocols/verify';
 
 interface DeFindexTabProps {
@@ -62,7 +63,7 @@ const readAmount = (value: unknown): bigint | null => {
 };
 
 const formatShort = (raw: bigint | null, decimals = USDC_DECIMALS) =>
-  raw === null ? 'N/A' : Number(formatUnits(raw, decimals)).toFixed(2);
+  raw === null ? 'N/A' : toPlaces(Number(formatUnits(raw, decimals)), 2);
 
 export const DeFindexTab = (props: DeFindexTabProps) =>
   props.network === 'testnet' ? <MainnetOnly /> : <DeFindexVault {...props} />;
@@ -240,7 +241,7 @@ const DeFindexVault = ({
                   <span className="font-medium">{appConfig.DEFINDEX_VAULT_NAME}</span>
                 </div>
                 <Badge variant="secondary" className="text-xs">
-                  {typeof apy === 'number' && Number.isFinite(apy) ? `${apy.toFixed(2)}%` : 'N/A'} APY
+                  {typeof apy === 'number' && Number.isFinite(apy) ? `${toPlaces(apy, 2)}%` : 'N/A'} APY
                 </Badge>
               </div>
 

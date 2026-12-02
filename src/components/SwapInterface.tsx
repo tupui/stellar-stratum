@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { formatBalance, formatBalanceAligned, formatAmount, calculateBalancePercentage, validateAndCapAmount, priceKey } from '@/lib/balance-utils';
 import { useFiatCurrency } from '@/contexts/FiatCurrencyContext';
 import { amountPrefix } from '@/lib/fiat-currencies';
+import { toPlaces } from '@/lib/valuation';
 import { useNetwork } from '@/contexts/NetworkContext';
 interface Asset {
   code: string;
@@ -436,7 +437,7 @@ export const SwapInterface = ({
           <div className="mt-4">
             <div className="flex justify-between text-[13px] text-muted-foreground">
               <span>Amount</span>
-              <span className="tabular-nums">{currentPercentage === null ? 'N/A' : `${Math.round(currentPercentage)}%`}</span>
+              <span className="tabular-nums">{currentPercentage === null ? 'N/A' : `${toPlaces(currentPercentage, 0)}%`}</span>
             </div>
             <input type="range" min="0" max="100" step="1" disabled={availableAmount === null} value={sliderValue[0]} onChange={e => handleSliderChange([parseInt(e.target.value)])} aria-label="Amount" className={cn('stellar-slider mt-2 w-full', squareSlider)} style={{
             '--slider-progress': `${sliderValue[0]}%`,

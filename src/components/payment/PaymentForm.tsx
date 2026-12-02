@@ -9,6 +9,7 @@ import { Spinner } from '@/components/brand/Mark';
 import { cn } from '@/lib/utils';
 import { convertFromUSD } from '@/lib/fiat-currencies';
 import { plannedOutflow } from '@/lib/payments';
+import { toPlaces } from '@/lib/valuation';
 import { useFiatCurrency } from '@/contexts/FiatCurrencyContext';
 import { isContractAddress, isMuxedAddress, isValidPaymentDestination } from '@/lib/validation';
 import { baseAccountId } from '@/lib/signatures';
@@ -195,10 +196,10 @@ export const PaymentForm = ({
       if (price <= 0) return 'N/A';
       const usdValue = parseFloat(amount) * price;
       const currency = getCurrentCurrency();
-      if (currency.code === 'USD') return `${currency.symbol}${usdValue.toFixed(2)} USD`;
+      if (currency.code === 'USD') return `${toPlaces(usdValue, 2, currency.symbol)} USD`;
       try {
         const converted = await convertFromUSD(usdValue, currency.code);
-        return `${currency.symbol}${converted.toFixed(2)} ${currency.code}`;
+        return `${toPlaces(converted, 2, currency.symbol)} ${currency.code}`;
       } catch {
         return 'N/A';
       }

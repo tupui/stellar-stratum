@@ -2,7 +2,8 @@
 
 How the app is used, screen by screen. Everything works on Mainnet and Testnet; the network is
 chosen when connecting and carried by share links and QR codes. A real zero reads 0; a value the app
-does not know (no price, not loaded, a failed request) reads N/A.
+does not know (no price, not loaded, a failed request) reads N/A. An amount too small for the places
+shown reads "<0.01", not zero.
 
 ## Connect
 
@@ -28,7 +29,8 @@ height first, down to a small logo on an iPhone SE.
 
 - **Balances**: every asset with its issuer, valued with Reflector prices (assets are matched by
   code and issuer, so a look-alike "USDC" is not priced as the real one). On Testnet, XLM and
-  Circle's testnet USDC are shown at their Mainnet price.
+  Circle's testnet USDC are shown at their Mainnet price. **Hide < $1** hides only holdings known to
+  be worth less: one without a value stays listed.
 - **Activity**: payments, swaps, contract transfers and configuration changes, with filters and a
   balance chart. New transactions are picked up on refresh.
 - **Multisig**: signers, weights and thresholds, and **Edit Configuration**, which asks first

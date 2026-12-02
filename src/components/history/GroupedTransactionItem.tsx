@@ -19,6 +19,7 @@ import { format } from 'date-fns';
 import { GroupedTransaction } from '@/hooks/useTransactionGrouping';
 import { NormalizedTransaction } from '@/lib/horizon-utils';
 import { formatAmount } from '@/lib/balance-utils';
+import { toPlaces } from '@/lib/valuation';
 import { krakenSymbolFor } from '@/lib/kraken';
 import { Spinner } from '@/components/brand/Mark';
 import { useToast } from '@/hooks/use-toast';
@@ -103,9 +104,10 @@ export const GroupedTransactionItem = ({
   const renderRate = (tx: NormalizedTransaction) => {
     const rate = rateInfo.get(tx.id);
     if (fiatLoading || !rate) return null;
+    const price = toPlaces(rate.assetRate * rate.fxRate, 5, currencySymbol);
     return (
       <span className="text-xs text-muted-foreground">
-        ~{currencySymbol}{(rate.assetRate * rate.fxRate).toFixed(5)} per {rate.asset}
+        {price.startsWith('<') ? price : `~${price}`} per {rate.asset}
       </span>
     );
   };

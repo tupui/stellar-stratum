@@ -94,6 +94,8 @@ export const amountPrefix = ({ code, symbol }: Pick<FiatCurrency, 'code' | 'symb
 // An unknown amount (`null`, or not a value a balance can have) reads N/A, never zero.
 export const formatFiatAmount = (amount: number | null, currencyCode: string): string => {
   if (amount === null || Number.isNaN(amount) || amount < 0) return 'N/A';
+  // Too small for two decimals is not nothing
+  if (amount > 0 && amount < 0.005) return `<${formatFiatAmount(0.01, currencyCode)}`;
   const code = currencyCode?.toUpperCase();
   const info = CURRENCY_INFO[code];
   const symbol = info ? amountPrefix({ code, symbol: info.symbol }) : '$';

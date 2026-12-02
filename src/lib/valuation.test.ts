@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balancesBefore, holdingValue, totalValue } from './valuation';
+import { balancesBefore, holdingValue, isUnderOne, toPlaces, totalValue } from './valuation';
 
 describe('a real zero and an unknown value', () => {
   it('values nothing held at 0, price or not, and an unpriced holding as unknown', () => {
@@ -16,6 +16,27 @@ describe('a real zero and an unknown value', () => {
     expect(totalValue([null])).toBeNull();
     expect(totalValue([0, null])).toBeNull();
     expect(totalValue([5, null, 0])).toBe(5);
+  });
+
+  it('knows a holding is small only when its value is known', () => {
+    expect(isUnderOne(0)).toBe(true);
+    expect(isUnderOne(0.99)).toBe(true);
+    expect(isUnderOne(1)).toBe(false);
+    expect(isUnderOne(null)).toBe(false);
+  });
+
+  it('never rounds an amount down to zero', () => {
+    expect(toPlaces(0, 2)).toBe('0.00');
+    expect(toPlaces(0.004, 2)).toBe('<0.01');
+    expect(toPlaces(0.006, 2)).toBe('0.01');
+    expect(toPlaces(0.0000001, 2, '$')).toBe('<$0.01');
+    expect(toPlaces(0.3, 0)).toBe('<1');
+    expect(toPlaces(12.5, 2, '$')).toBe('$12.50');
+  });
+
+  it('reads the float error left by moves as zero, and a single stroop as a stroop', () => {
+    expect(balancesBefore(0, [0.1, 0.2, -0.3])[0]).toBe(0);
+    expect(balancesBefore(0.0000001, [])).toEqual([0.0000001]);
   });
 
   it('walks balances back, keeping real zeros', () => {

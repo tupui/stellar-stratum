@@ -4,6 +4,7 @@ import { QrCode, BookOpen } from 'lucide-react';
 import { useAddressBook, type AddressBookEntry } from '@/hooks/useAddressBook';
 import { isValidPaymentDestination } from '@/lib/validation';
 import { cn } from '@/lib/utils';
+import { toPlaces } from '@/lib/valuation';
 
 interface AddressAutocompleteProps {
   id?: string;
@@ -94,7 +95,7 @@ export const AddressAutocomplete = ({
     } else if (amount >= 1000) {
       return `${(amount / 1000).toFixed(1)}K XLM`;
     } else {
-      return `${amount.toFixed(1)} XLM`;
+      return `${toPlaces(amount, 1)} XLM`;
     }
   };
 

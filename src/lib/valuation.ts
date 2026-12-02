@@ -19,8 +19,22 @@ export const totalValue = (values: Array<number | null>): number | null => {
   return sum === 0 && values.includes(null) ? null : sum;
 };
 
+/** Whether a holding is known to be worth less than 1 USD: one of unknown value is not. */
+export const isUnderOne = (value: number | null): boolean => value !== null && value < 1;
+
+/**
+ * `value` to `places` decimals, after `prefix`. An amount too small for them reads "<0.01",
+ * never as a zero.
+ */
+export const toPlaces = (value: number, places: number, prefix = ''): string => {
+  const text = value.toFixed(places);
+  return value > 0 && Number(text) === 0 ? `<${prefix}${(10 ** -places).toFixed(places)}` : `${prefix}${text}`;
+};
+
 // Float error left by adding and removing moves
 const DUST = 1e-6;
+// Under half a stroop, what is left of a balance rebuilt from its moves is that error
+const NOTHING = 5e-8;
 
 /**
  * Balance after each of the time-ordered `moves`, walking back from `endBalance`; the first
@@ -36,5 +50,5 @@ export const balancesBefore = (endBalance: number | null, moves: Array<number | 
     balance = balance === null || move === null ? null : balance - move;
     balances.unshift(balance);
   }
-  return balances.map((b) => (b === null || b < -DUST ? null : Math.max(0, b)));
+  return balances.map((b) => (b === null || b < -DUST ? null : b < NOTHING ? 0 : b));
 };

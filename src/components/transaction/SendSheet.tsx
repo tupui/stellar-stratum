@@ -11,6 +11,7 @@ import { readResultCodes, SubmitError } from '@/lib/stellar';
 import { describeOperation } from '@/lib/xdr/describe';
 import { getInnerTransaction, getTransactionHashFromXdr, tryParseTransaction } from '@/lib/xdr/parse';
 import { cn, openExternal } from '@/lib/utils';
+import { toPlaces } from '@/lib/valuation';
 
 // The scene carries the whole logo and mountain: loaded with the sheet, not with the app.
 const Summit = lazy(() => import('@/components/brand/Summit').then((m) => ({ default: m.Summit })));
@@ -92,7 +93,7 @@ const readSteps = (entries: SubmitLogEntry[], network: 'mainnet' | 'testnet', st
   return [...steps.slice(0, at), { label, status: 'failed', t: end }];
 };
 
-const seconds = (ms?: number) => (ms === undefined ? '' : `${(ms / 1000).toFixed(1)} s`);
+const seconds = (ms?: number) => (ms === undefined ? '' : `${toPlaces(ms / 1000, 1)} s`);
 
 const StepList = ({ steps }: { steps: Step[] }) => (
   <ol aria-label="Submission" className="border-t border-line">

@@ -3,6 +3,7 @@
  */
 
 import { Decimal } from 'decimal.js';
+import { toPlaces } from './valuation';
 
 export const BASE_RESERVE_XLM = new Decimal('0.5');
 /** Kept aside for the transaction fee (0.01 XLM per operation) when offering "max". */
@@ -79,7 +80,7 @@ export function formatBalanceAligned(balance: string | number): string {
 export function formatAmount(value: string | number): string {
   const num = typeof value === 'string' ? parseFloat(value) : value;
   if (num === 0) return '0';
-  if (num < 0.0001) return num.toFixed(7);
+  if (num < 0.0001) return toPlaces(num, 7);
   return num.toLocaleString('en-US', { 
     maximumFractionDigits: 7,
     minimumFractionDigits: 0

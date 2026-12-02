@@ -7,7 +7,7 @@ import { Spinner } from '@/components/brand/Mark';
 import { Notice } from '@/components/brand/Shell';
 import { AssetIcon } from './AssetIcon';
 import { useAssetPrices } from '@/hooks/useAssetPrices';
-import { totalValue } from '@/lib/valuation';
+import { isUnderOne, toPlaces, totalValue } from '@/lib/valuation';
 import { getLastFetchTimestamp } from '@/lib/reflector';
 import { Figure } from '@/components/Figure';
 import { amountPrefix, getFxRate } from '@/lib/fiat-currencies';
@@ -95,7 +95,7 @@ export const AssetBalancePanel = ({
 
   // Filter assets based on hide small balances toggle (memoized for performance)
   const visibleAssets = useMemo(() =>
-    hideSmallBalances ? assetsWithPrices.filter((asset) => (asset.valueUSD ?? 0) >= 1) : assetsWithPrices,
+    hideSmallBalances ? assetsWithPrices.filter((asset) => !isUnderOne(asset.valueUSD)) : assetsWithPrices,
     [hideSmallBalances, assetsWithPrices]
   );
 
@@ -140,7 +140,7 @@ export const AssetBalancePanel = ({
   const formatPrice = (priceUSD: number): string => {
     if (priceUSD === 0) return 'N/A';
     const price = toQuote(priceUSD);
-    if (price < 0.01) return `${symbol}${price.toFixed(6)}`;
+    if (price < 0.01) return toPlaces(price, 6, symbol);
     if (price < 1) return `${symbol}${price.toFixed(4)}`;
     return `${symbol}${price.toFixed(2)}`;
   };
@@ -156,6 +156,7 @@ export const AssetBalancePanel = ({
   const formatBalance = (balance: string): string => {
     const num = parseFloat(balance);
     if (num === 0) return '0.00';
+    if (num < 0.000001) return toPlaces(num, 7);
     if (num < 0.01) return num.toFixed(6);
     if (num < 1) return num.toFixed(4);
     // Always show 2 decimal places for consistent alignment

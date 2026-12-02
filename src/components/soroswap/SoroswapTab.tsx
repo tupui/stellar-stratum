@@ -28,6 +28,7 @@ import {
 } from '@/lib/protocols/guards';
 import { loadAccountSequence, oraclePrice, readSoroswapPool, readTokenDecimals, type PoolState } from '@/lib/protocols/onchain';
 import { ASSUMED_DECIMALS, checkListedToken, formatUnits, parseUnits, SHARE_DECIMALS, shortenAddress } from '@/lib/protocols/tokens';
+import { toPlaces } from '@/lib/valuation';
 import { verifyProtocolTransaction, withExpiry } from '@/lib/protocols/verify';
 import type { AccountData } from '@/lib/stellar';
 import {
@@ -169,7 +170,7 @@ const readQuote = (quote: QuoteResponse, request: SwapRequest): { quoted: Checke
   }
 };
 
-const percent = (bps: number) => `${(Math.abs(bps) / 100).toFixed(2)}%`;
+const percent = (bps: number) => `${toPlaces(Math.abs(bps) / 100, 2)}%`;
 
 /** Why a quote's rate is refused, in the words shown on the form and in the build error. */
 const rateRefusal = (shortfallBps: number) =>
@@ -186,7 +187,7 @@ const readAmount = (value: unknown): bigint | null => {
 
 /** Rounded for reading only, never for what gets signed. */
 const formatShort = (raw: bigint | null, decimals: number, places = 4) =>
-  raw === null ? 'N/A' : Number(formatUnits(raw, decimals)).toFixed(places);
+  raw === null ? 'N/A' : toPlaces(Number(formatUnits(raw, decimals)), places);
 
 /** A wallet balance as read, or N/A where Horizon does not say. */
 const balanceText = (balance: number | null) => (balance === null ? 'N/A' : formatBalance(balance));

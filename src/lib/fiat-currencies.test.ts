@@ -20,6 +20,8 @@ describe('currency signs', () => {
 describe('an amount that is zero or unknown', () => {
   it('writes a real zero as zero', () => {
     expect(formatFiatAmount(0, 'USD')).toBe('$0.00');
+    expect(formatFiatAmount(0.004, 'USD')).toBe('<$0.01');
+    expect(formatFiatAmount(0.006, 'USD')).toBe('$0.01');
   });
 
   it('writes N/A for what is not known', () => {
