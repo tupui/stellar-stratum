@@ -23,8 +23,12 @@ interface SwapInterfaceProps {
   amount: string;
   availableAssets: Asset[];
   recipientAssets?: Asset[];
-  /** What can be sent of the selected asset, net of reserves and earlier operations. */
-  availableBalance: number;
+  /** A destination is entered: only then is there a recipient balance to speak of. */
+  hasRecipient: boolean;
+  /** Whether the balances of `recipientAssets` are the destination's. */
+  recipientBalancesKnown: boolean;
+  /** What can be sent of the selected asset, net of reserves and earlier operations; null when unknown. */
+  availableBalance: number | null;
   fiatValue?: string;
   receiveAmount?: string;
   slippageTolerance?: number;
@@ -51,6 +55,8 @@ export const SwapInterface = ({
   amount,
   availableAssets,
   recipientAssets = [],
+  hasRecipient,
+  recipientBalancesKnown,
   availableBalance,
   fiatValue,
   receiveAmount,
@@ -75,7 +81,6 @@ export const SwapInterface = ({
   const [isEditingReceiveAmount, setIsEditingReceiveAmount] = useState(false);
   const [editReceiveValue, setEditReceiveValue] = useState(receiveAmount || '');
   const [priceError, setPriceError] = useState<string>('');
-  const [manualReceiveAmount, setManualReceiveAmount] = useState<string>('');
   const [isManualInput, setIsManualInput] = useState(false);
   const {
     getCurrentCurrency
@@ -86,22 +91,25 @@ export const SwapInterface = ({
   const fromAssetBalance = fromAssetObject?.balance || '0';
   const receiveCode = toAsset || fromAsset;
   const receiveIssuer = toAsset ? toAssetIssuer : fromAssetIssuer;
-  const toAssetBalance = recipientAssets.find(a => sameAsset(a, receiveCode, receiveIssuer))?.balance || '0';
+  // A recipient without the trustline holds none of it
+  const toAssetBalance = recipientAssets.find(a => sameAsset(a, receiveCode, receiveIssuer))?.balance ?? '0';
   const recipientHasFromAsset = recipientAssets.some(a => sameAsset(a, fromAsset, fromAssetIssuer));
+  const recipientBalance = (balance: string) => (!hasRecipient ? undefined : recipientBalancesKnown ? balance : null);
 
-  const availableAmount = fromAssetObject ? availableBalance : 0;
+  const availableAmount = availableBalance;
 
   // Calculate current percentage for slider
-  const currentPercentage = calculateBalancePercentage(amount, availableAmount);
+  const currentPercentage = availableAmount === null ? null : calculateBalancePercentage(amount, availableAmount);
   useEffect(() => {
     if (!isEditingAmount) {
       setEditValue(amount);
     }
   }, [amount, isEditingAmount]);
   useEffect(() => {
-    setSliderValue([Math.round(currentPercentage)]);
+    setSliderValue([Math.round(currentPercentage ?? 0)]);
   }, [currentPercentage]);
   const handleSliderChange = (value: number[]) => {
+    if (availableAmount === null) return;
     const percentage = value[0];
     setSliderValue([percentage]);
     if (percentage === 100) {
@@ -113,12 +121,13 @@ export const SwapInterface = ({
     }
   };
   const handleMaxClick = () => {
+    if (availableAmount === null) return;
     onAmountChange(availableAmount.toString());
     setSliderValue([100]);
   };
   const handleAmountSubmit = () => {
-    const cappedValue = validateAndCapAmount(editValue, availableAmount);
-    onAmountChange(cappedValue);
+    // Nothing entered stays nothing, and an unknown balance cannot cap an amount
+    onAmountChange(!editValue.trim() ? '' : availableAmount === null ? editValue : validateAndCapAmount(editValue, availableAmount));
     setIsEditingAmount(false);
   };
   const handleAmountKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -190,10 +199,9 @@ export const SwapInterface = ({
     return () => clearTimeout(timeoutId);
   }, [isPathPayment, fromAsset, toAsset, fromAssetIssuer, toAssetIssuer, onFetchAssetPrice, fromPrice, toPrice, assetPrices]);
   
-  // Calculate receive amount based on prices or manual input
-  const calculateReceiveAmount = () => {
+  // Calculate receive amount based on prices or manual input; null when it cannot be estimated
+  const calculateReceiveAmount = (): string | null => {
     if (!isPathPayment) return amount;
-    if (isManualInput && manualReceiveAmount) return manualReceiveAmount;
     if (receiveAmount) return receiveAmount;
     
     const numAmount = parseFloat(amount);
@@ -209,30 +217,30 @@ export const SwapInterface = ({
       return (convertedAmount * slippageAdjustment).toFixed(7);
     }
     
-    return '0';
+    return null;
   };
   
   const displayReceiveAmount = calculateReceiveAmount();
 
   // For exact-out mode: calculate the max send amount from the exact receive amount
-  const calculateSendMax = () => {
+  // '' while no exact amount is entered, null when there is no price to estimate it with
+  const calculateSendMax = (): string | null => {
     if (!isPathPayment || !exactOut) return amount;
-    const destAmt = parseFloat(receiveAmount || manualReceiveAmount || '0');
-    if (!destAmt) return '0';
+    const destAmt = parseFloat(receiveAmount || '');
+    if (!destAmt) return '';
     const fp = assetPrices[priceKey(fromAsset, fromAssetIssuer)] || 0;
     const tp = assetPrices[priceKey(toAsset, toAssetIssuer)] || 0;
     if (fp > 0 && tp > 0) {
       const buffer = 1 + (slippageTolerance / 100);
       return (destAmt * (tp / fp) * buffer).toFixed(7);
     }
-    return '0';
+    return null;
   };
 
   const displaySendMax = calculateSendMax();
 
   // Handle manual receive amount input
   const handleReceiveAmountChange = (newAmount: string) => {
-    setManualReceiveAmount(newAmount);
     setIsManualInput(true);
     onReceiveAmountChange?.(newAmount);
     
@@ -261,7 +269,7 @@ export const SwapInterface = ({
     if (e.key === 'Enter') {
       handleReceiveAmountSubmit();
     } else if (e.key === 'Escape') {
-      setEditReceiveValue(displayReceiveAmount);
+      setEditReceiveValue(receiveAmount || '');
       setIsEditingReceiveAmount(false);
     }
   };
@@ -291,7 +299,7 @@ export const SwapInterface = ({
   const amountInput = 'h-12 border-line-2 bg-ink px-2 text-right font-pix text-[40px] leading-none';
   const assetTrigger = 'h-12 w-auto min-w-32 max-w-48 shrink-0 gap-2 px-3 [&>span]:min-w-0';
 
-  const assetOption = (code: string, issuer: string | undefined, balance: string, link: boolean) => (
+  const assetOption = (code: string, issuer: string | undefined, balance: string | null | undefined, link: boolean) => (
     <div className="flex w-full items-center justify-between">
       <div className="flex items-center gap-3">
         <AssetIcon assetCode={code} assetIssuer={issuer} size={24} />
@@ -311,7 +319,7 @@ export const SwapInterface = ({
         )}
       </div>
       <span className="ml-4 w-40 shrink-0 whitespace-nowrap text-right font-amount tabular-nums tracking-normal text-muted-foreground">
-        {formatBalanceAligned(balance)}
+        {balance === undefined ? '' : balance === null ? 'N/A' : formatBalanceAligned(balance)}
       </span>
     </div>
   );
@@ -381,7 +389,7 @@ export const SwapInterface = ({
               </div>
             )}
             {!exactOut && (
-              <Button variant="outline" size="sm" onClick={handleMaxClick}>
+              <Button variant="outline" size="sm" onClick={handleMaxClick} disabled={availableAmount === null}>
                 MAX
               </Button>
             )}
@@ -408,7 +416,7 @@ export const SwapInterface = ({
           <div className="min-w-0 flex-1 text-right">
             {isPathPayment && exactOut ? (
               <div className={cn(figure, 'text-muted-foreground')}>
-                {displaySendMax !== '0' ? `≤ ${formatAmount(displaySendMax)}` : '—'}
+                {displaySendMax === null ? 'N/A' : displaySendMax ? `≤ ${formatAmount(displaySendMax)}` : '—'}
               </div>
             ) : isEditingAmount ? (
               <Input type="text" inputMode="decimal" value={editValue} onChange={e => setEditValue(sanitizeAmount(e.target.value))} onBlur={handleAmountSubmit} onKeyDown={handleAmountKeyDown} onFocus={e => e.currentTarget.select()} className={amountInput} placeholder="0.0" aria-label="Amount to send" autoFocus />
@@ -418,7 +426,7 @@ export const SwapInterface = ({
               </div>
             )}
             {fiatValue && !exactOut && <div className="mt-1 text-[13px] text-muted-foreground">
-                ≈ {amountPrefix(getCurrentCurrency())}{fiatValue.replace(/[$€£¥₹]/g, '').replace(/\s[A-Z]{3}$/, '')}
+                {fiatValue === 'N/A' ? fiatValue : <>≈ {amountPrefix(getCurrentCurrency())}{fiatValue.replace(/[$€£¥₹]/g, '').replace(/\s[A-Z]{3}$/, '')}</>}
               </div>}
           </div>
         </div>
@@ -428,14 +436,14 @@ export const SwapInterface = ({
           <div className="mt-4">
             <div className="flex justify-between text-[13px] text-muted-foreground">
               <span>Amount</span>
-              <span className="tabular-nums">{Math.round(currentPercentage)}%</span>
+              <span className="tabular-nums">{currentPercentage === null ? 'N/A' : `${Math.round(currentPercentage)}%`}</span>
             </div>
-            <input type="range" min="0" max="100" step="1" value={sliderValue[0]} onChange={e => handleSliderChange([parseInt(e.target.value)])} aria-label="Amount" className={cn('stellar-slider mt-2 w-full', squareSlider)} style={{
+            <input type="range" min="0" max="100" step="1" disabled={availableAmount === null} value={sliderValue[0]} onChange={e => handleSliderChange([parseInt(e.target.value)])} aria-label="Amount" className={cn('stellar-slider mt-2 w-full', squareSlider)} style={{
             '--slider-progress': `${sliderValue[0]}%`,
             '--muted': 'var(--line-2)',
           } as React.CSSProperties} />
             <div className="mt-1 text-[13px] tabular-nums text-muted-foreground">
-              Available: {formatBalance(availableAmount)} {fromAsset}
+              Available: {availableAmount === null ? 'N/A' : formatBalance(availableAmount)} {fromAsset}
             </div>
           </div>
         )}
@@ -462,8 +470,8 @@ export const SwapInterface = ({
           <span className="text-[13px] text-muted-foreground">
             {isPathPayment && exactOut ? 'They receive (exact)' : 'They receive'}
           </span>
-          {recipientAssets.length > 0 && <div className="min-w-0 truncate text-[13px] text-muted-foreground">
-              Current <span className="tabular-nums text-foreground">{formatBalance(toAssetBalance)}</span>
+          {hasRecipient && <div className="min-w-0 truncate text-[13px] text-muted-foreground">
+              Current <span className="tabular-nums text-foreground">{recipientBalancesKnown ? formatBalance(toAssetBalance) : 'N/A'}</span>
             </div>}
         </div>
 
@@ -490,12 +498,12 @@ export const SwapInterface = ({
               {/* Only show "same asset" option if recipient has trustline for it */}
               {recipientHasFromAsset && (
                 <SelectItem value="same" className="px-3 py-3" hideIndicator>
-                  {assetOption(fromAsset, fromAssetIssuer, toAssetBalance, false)}
+                  {assetOption(fromAsset, fromAssetIssuer, recipientBalance(toAssetBalance), false)}
                 </SelectItem>
               )}
               {recipientAssets.filter(asset => !sameAsset(asset, fromAsset, fromAssetIssuer)).map(asset => (
                 <SelectItem key={assetKey(asset.code, asset.issuer)} value={assetKey(asset.code, asset.issuer)} className="px-3 py-3" hideIndicator>
-                  {assetOption(asset.code, asset.issuer, asset.balance, true)}
+                  {assetOption(asset.code, asset.issuer, recipientBalance(asset.balance), true)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -506,10 +514,10 @@ export const SwapInterface = ({
               // Exact Out: receive amount is the primary editable input
               <div>
                 {isEditingReceiveAmount ? receiveInput : editableFigure(
-                  receiveAmount || manualReceiveAmount ? formatAmount(receiveAmount || manualReceiveAmount) : '',
+                  receiveAmount ? formatAmount(receiveAmount) : '',
                   '0.0',
                   () => {
-                    setEditReceiveValue(receiveAmount || manualReceiveAmount || '');
+                    setEditReceiveValue(receiveAmount || '');
                     setIsEditingReceiveAmount(true);
                   },
                 )}
@@ -519,10 +527,10 @@ export const SwapInterface = ({
               // Exact In, manual input (no prices available)
               <div>
                 {isEditingReceiveAmount ? receiveInput : editableFigure(
-                  `Min ${manualReceiveAmount ? formatAmount(manualReceiveAmount) : '0.0'}`,
+                  `Min ${receiveAmount ? formatAmount(receiveAmount) : 'N/A'}`,
                   '',
                   () => {
-                    setEditReceiveValue(displayReceiveAmount);
+                    setEditReceiveValue(receiveAmount || '');
                     setIsEditingReceiveAmount(true);
                   },
                 )}
@@ -530,7 +538,7 @@ export const SwapInterface = ({
               </div>
             ) : (
               <div className={cn(figure, !isPathPayment && !amount && 'text-muted-foreground')}>
-                {isPathPayment ? `Min ${displayReceiveAmount ? formatAmount(displayReceiveAmount) : '0.0'}` : amount ? formatAmount(amount) : '0.0'}
+                {isPathPayment ? `Min ${displayReceiveAmount === null ? 'N/A' : formatAmount(displayReceiveAmount)}` : amount ? formatAmount(amount) : '0.0'}
               </div>
             )}
           </div>

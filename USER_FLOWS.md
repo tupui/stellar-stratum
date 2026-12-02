@@ -1,7 +1,8 @@
 # Stellar Stratum: user flows
 
 How the app is used, screen by screen. Everything works on Mainnet and Testnet; the network is
-chosen when connecting and carried by share links and QR codes.
+chosen when connecting and carried by share links and QR codes. A real zero reads 0; a value the app
+does not know (no price, not loaded, a failed request) reads N/A.
 
 ## Connect
 
@@ -64,7 +65,9 @@ flowchart TD
 - **Contract call**: any Soroban contract, including Stellar Asset Contracts. A call that fails in
   simulation, or that needs another address to authorize it, is refused.
 - **DeFi**: the transaction returned by the Soroswap or DeFindex API is checked against the request
-  (account, contract, amounts, recipient, authorizations) before it can be signed.
+  (account, contract, amounts, recipient, authorizations) before it can be signed. A Soroswap quote is
+  also compared with the Reflector oracle. When a token has no oracle price, or the oracle does not
+  answer, a warning says that nothing independent checks the rate.
 - **Import**: a SEP-7 request that leaves parts of the transaction for the signer to fill in
   (`replace`) is refused.
 - **Transactions are valid for 24 hours**, so co-signers have time to sign.

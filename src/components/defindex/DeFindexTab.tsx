@@ -49,19 +49,20 @@ const USDC_DECIMALS = 7;
 const WITHDRAW_SLIPPAGE_BPS = 100n;
 
 /**
- * A vault balance from the API (JSON numbers), in contract units; 0 when
+ * A vault balance from the API (JSON numbers), in contract units; null when
  * unreadable. A fractional number is truncated rather than rejected.
  */
-const readAmount = (value: unknown): bigint => {
+const readAmount = (value: unknown): bigint | null => {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return BigInt(Math.trunc(value));
   try {
     return apiAmount(value);
   } catch {
-    return 0n;
+    return null;
   }
 };
 
-const formatShort = (raw: bigint, decimals = USDC_DECIMALS) => Number(formatUnits(raw, decimals)).toFixed(2);
+const formatShort = (raw: bigint | null, decimals = USDC_DECIMALS) =>
+  raw === null ? 'N/A' : Number(formatUnits(raw, decimals)).toFixed(2);
 
 export const DeFindexTab = (props: DeFindexTabProps) =>
   props.network === 'testnet' ? <MainnetOnly /> : <DeFindexVault {...props} />;
@@ -95,6 +96,9 @@ const DeFindexVault = ({
     const fetchVaultData = async () => {
       setIsLoadingInfo(true);
       setError('');
+      // Never leave another account's figures on screen if this load fails
+      setVaultInfo(null);
+      setVaultBalance(null);
       try {
         const [info, balance] = await Promise.all([
           defindexSDK.getVaultInfo(VAULT, SupportedNetworks.MAINNET),
@@ -119,12 +123,14 @@ const DeFindexVault = ({
     ? parseUnits(
         spendableBalance(accountData, 'USDC', appConfig.USDC_ISSUER_MAINNET).toFixed(USDC_DECIMALS, Decimal.ROUND_DOWN),
         USDC_DECIMALS
-      ) ?? 0n
-    : 0n;
+      )
+    : null;
 
   // Underlying USDC deposited in the vault, and the shares that represent it
-  const depositedUsdc = readAmount(vaultBalance?.underlyingBalance?.[0] ?? 0);
-  const shares = readAmount(vaultBalance?.dfTokens ?? 0);
+  const shares = vaultBalance ? readAmount(vaultBalance.dfTokens) : null;
+  // No shares is a deposit of 0, whatever the list of underlying amounts holds
+  const depositedUsdc = !vaultBalance ? null : shares === 0n ? 0n : readAmount(vaultBalance.underlyingBalance?.[0]);
+  const apy: unknown = vaultInfo?.apy;
 
   const raw = parseUnits(amount, USDC_DECIMALS);
 
@@ -140,7 +146,8 @@ const DeFindexVault = ({
     try {
       let xdr: string;
       if (mode === 'deposit') {
-        if (raw > walletUsdc) {
+        // An unknown balance is not judged: the network refuses a deposit the wallet cannot cover
+        if (walletUsdc !== null && raw > walletUsdc) {
           setError('Amount exceeds wallet USDC balance');
           return;
         }
@@ -162,6 +169,10 @@ const DeFindexVault = ({
           invest: false,
         }, { sequence });
       } else {
+        if (depositedUsdc === null || shares === null) {
+          setError('Your vault deposit is N/A, so a withdrawal cannot be built.');
+          return;
+        }
         if (raw > depositedUsdc) {
           setError('Amount exceeds your vault deposit');
           return;
@@ -228,11 +239,9 @@ const DeFindexVault = ({
                   <Landmark className="w-4 h-4 text-muted-foreground" />
                   <span className="font-medium">{appConfig.DEFINDEX_VAULT_NAME}</span>
                 </div>
-                {vaultInfo?.apy !== undefined && (
-                  <Badge variant="secondary" className="text-xs">
-                    {vaultInfo.apy.toFixed(2)}% APY
-                  </Badge>
-                )}
+                <Badge variant="secondary" className="text-xs">
+                  {typeof apy === 'number' && Number.isFinite(apy) ? `${apy.toFixed(2)}%` : 'N/A'} APY
+                </Badge>
               </div>
 
               <div className="grid grid-cols-3 gap-4 text-sm">
@@ -243,13 +252,13 @@ const DeFindexVault = ({
                 <div>
                   <p className="text-muted-foreground">Deposited (USDC)</p>
                   <p className="font-mono font-semibold text-foreground">
-                    {vaultBalance ? formatShort(depositedUsdc) : '—'}
+                    {formatShort(depositedUsdc)}
                   </p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">Vault Shares</p>
                   <p className="font-mono">
-                    {vaultBalance ? formatShort(shares, SHARE_DECIMALS) : '—'}
+                    {formatShort(shares, SHARE_DECIMALS)}
                   </p>
                 </div>
               </div>
@@ -288,7 +297,8 @@ const DeFindexVault = ({
             variant="ghost"
             size="sm"
             className="h-6 text-xs px-2"
-            onClick={() => updateAmount(formatUnits(maxAmount, USDC_DECIMALS))}
+            disabled={maxAmount === null}
+            onClick={() => maxAmount !== null && updateAmount(formatUnits(maxAmount, USDC_DECIMALS))}
           >
             Max: {formatShort(maxAmount)}
           </Button>

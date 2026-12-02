@@ -211,7 +211,12 @@ export const MultisigConfigBuilder = ({
 
   
 
-  // One threshold input; values are clamped to 0..255 as they are typed
+  // A cleared field is NaN, not 0: it stays empty and the configuration cannot be built, since
+  // 0 means something (a weight of 0 removes the signer). Other values are clamped to 0..255.
+  const typedByte = (raw: string) => (raw === '' ? NaN : Math.min(255, Math.max(0, parseInt(raw))));
+  const shownByte = (value: number) => (Number.isNaN(value) ? '' : value);
+
+  // One threshold input
   const thresholdField = (id: string, label: string, key: keyof Thresholds) => (
     <div className="flex flex-col gap-2">
       <label htmlFor={id} className="field-label">{label}</label>
@@ -220,13 +225,9 @@ export const MultisigConfigBuilder = ({
         type="number"
         min="0"
         max="255"
-        value={newThresholds[key]}
+        value={shownByte(newThresholds[key])}
         className="font-mono"
-        onChange={(e) => {
-          const value = parseInt(e.target.value);
-          const clamped = isNaN(value) || value < 0 ? 0 : value > 255 ? 255 : value;
-          setNewThresholds(prev => ({ ...prev, [key]: clamped }));
-        }}
+        onChange={(e) => setNewThresholds(prev => ({ ...prev, [key]: typedByte(e.target.value) }))}
       />
     </div>
   );
@@ -247,7 +248,8 @@ export const MultisigConfigBuilder = ({
         <h2 id="edit-multisig" className="sec">Edit Multisig Configuration</h2>
         <p>
           Modify account signers and operation thresholds. This change needs signatures worth at least{' '}
-          <b className="font-mono font-medium">{Math.max(currentThresholds.high_threshold, 1)}</b> (the current high threshold).
+          <b className="font-mono font-medium">{Math.max(currentThresholds.high_threshold, 1)}</b>
+          {currentThresholds.high_threshold > 0 ? ' (the current high threshold).' : ' (any one signature: the current high threshold is 0).'}
         </p>
         <Notice level="warning" title="Lockout risk">
           Changing multisig configuration can lock you out of your account.
@@ -285,17 +287,8 @@ export const MultisigConfigBuilder = ({
                     type="number"
                     min="0"
                     max="255"
-                    value={signer.weight}
-                    onChange={(e) => {
-                      const value = parseInt(e.target.value);
-                      if (isNaN(value) || value < 0) {
-                        updateSignerWeight(index, 0);
-                      } else if (value > 255) {
-                        updateSignerWeight(index, 255);
-                      } else {
-                        updateSignerWeight(index, value);
-                      }
-                    }}
+                    value={shownByte(signer.weight)}
+                    onChange={(e) => updateSignerWeight(index, typedByte(e.target.value))}
                     className="w-[72px] text-center font-mono"
                   />
                   <Button

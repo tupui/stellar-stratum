@@ -159,9 +159,10 @@ export const getLastFetchTimestamp = (): Date | null => {
 /**
  * USD price of an asset, or 0 when no oracle prices that exact asset. On testnet it is the
  * mainnet price of the asset it stands for. Native XLM is `assetCode` 'XLM' (or undefined)
- * without an issuer.
+ * without an issuer. Rejects when the oracle fails and no recent price is cached: then the
+ * price is unknown, which is not the same as there being none.
  */
-export const getAssetPrice = async (
+export const lookupAssetPrice = async (
   assetCode?: string,
   assetIssuer?: string,
   network: Network = 'mainnet',
@@ -179,8 +180,10 @@ export const getAssetPrice = async (
         return price;
       }
       return getCachedPrice(assetKey);
-    } catch {
-      return getCachedPrice(assetKey);
+    } catch (error) {
+      const cached = getCachedPrice(assetKey);
+      if (cached > 0) return cached;
+      throw error;
     } finally {
       inflightPriceRequests.delete(assetKey);
     }
@@ -189,6 +192,10 @@ export const getAssetPrice = async (
   inflightPriceRequests.set(assetKey, promise);
   return promise;
 };
+
+/** `lookupAssetPrice` for what is only shown: 0 stands for no price, whatever the reason. */
+export const getAssetPrice = (assetCode?: string, assetIssuer?: string, network: Network = 'mainnet'): Promise<number> =>
+  lookupAssetPrice(assetCode, assetIssuer, network).catch(() => 0);
 
 // Clear every layer so a manual refresh actually re-hits the oracle.
 export const clearPriceCache = async (): Promise<void> => {

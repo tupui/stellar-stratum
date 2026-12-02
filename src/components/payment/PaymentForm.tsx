@@ -8,6 +8,7 @@ import { Dock } from '@/components/brand/Shell';
 import { Spinner } from '@/components/brand/Mark';
 import { cn } from '@/lib/utils';
 import { convertFromUSD } from '@/lib/fiat-currencies';
+import { plannedOutflow } from '@/lib/payments';
 import { useFiatCurrency } from '@/contexts/FiatCurrencyContext';
 import { isContractAddress, isMuxedAddress, isValidPaymentDestination } from '@/lib/validation';
 import { baseAccountId } from '@/lib/signatures';
@@ -147,19 +148,20 @@ export const PaymentForm = ({
   const recipientAssets =
     destination.status === 'exists' ? destination.assets : destination.status === 'contract' ? [] : [{ code: 'XLM', balance: '0' }];
 
-  /** What was already planned for this asset by the other operations of the bundle. */
-  const plannedOutflow = useCallback(
+  /** What was already planned for this asset by the other operations of the bundle; null when unknown. */
+  const otherOutflow = useCallback(
     (code: string, issuer?: string) =>
-      compactPayments
-        .filter((p) => p.id !== editingPaymentId && !p.isAccountClosure && sameAsset(p.asset, p.assetIssuer, code, issuer))
-        .reduce((sum, p) => sum.plus(p.exactOut ? 0 : toDecimal(p.amount)), new Decimal(0)),
+      plannedOutflow(compactPayments.filter((p) => p.id !== editingPaymentId && !p.isAccountClosure), code, issuer),
     [compactPayments, editingPaymentId],
   );
 
+  /** What can still be sent, or null when unknown; the builder then checks it against the quote. */
   const getAvailableBalance = useCallback(
-    (code: string, issuer?: string) =>
-      Decimal.max(0, spendableBalance(accountData, code, code === 'XLM' ? undefined : issuer).minus(plannedOutflow(code, issuer))),
-    [accountData, plannedOutflow],
+    (code: string, issuer?: string) => {
+      const planned = otherOutflow(code, issuer);
+      return planned && Decimal.max(0, spendableBalance(accountData, code, code === 'XLM' ? undefined : issuer).minus(planned));
+    },
+    [accountData, otherOutflow],
   );
 
   /**
@@ -173,18 +175,24 @@ export const PaymentForm = ({
     if (trustlines.some((b) => b.asset_type === 'liquidity_pool_shares')) return false;
     const extraSigners = accountData.signers.filter((s) => s.key !== accountPublicKey).length;
     if (accountData.subentry_count !== extraSigners + trustlines.length) return false; // offers or data entries
-    return trustlines.every((b) => toDecimal(b.balance).minus(plannedOutflow(b.asset_code!, b.asset_issuer)).eq(0));
+    // A trustline an exact-out payment spends from cannot be told to end up empty
+    return trustlines.every((b) => {
+      const planned = otherOutflow(b.asset_code!, b.asset_issuer);
+      return planned !== null && toDecimal(b.balance).minus(planned).eq(0);
+    });
   };
 
   const leftoverXlm = () => {
     const native = accountData.balances.find((b) => b.asset_type === 'native');
-    return Decimal.max(0, toDecimal(native?.balance).minus(plannedOutflow('XLM')));
+    const planned = otherOutflow('XLM');
+    return native && planned && Decimal.max(0, toDecimal(native.balance).minus(planned));
   };
 
   const formatFiat = useCallback(
     async (amount: string, asset: string, issuer?: string) => {
+      if (!amount) return '';
       const price = assetPrices[priceKey(asset, issuer)] || 0;
-      if (price <= 0 || !amount) return '';
+      if (price <= 0) return 'N/A';
       const usdValue = parseFloat(amount) * price;
       const currency = getCurrentCurrency();
       if (currency.code === 'USD') return `${currency.symbol}${usdValue.toFixed(2)} USD`;
@@ -192,7 +200,7 @@ export const PaymentForm = ({
         const converted = await convertFromUSD(usdValue, currency.code);
         return `${currency.symbol}${converted.toFixed(2)} ${currency.code}`;
       } catch {
-        return `$${usdValue.toFixed(2)} USD`;
+        return 'N/A';
       }
     },
     [assetPrices, getCurrentCurrency],
@@ -250,7 +258,7 @@ export const PaymentForm = ({
       receiveAssetIssuer: undefined,
       receiveAmount: undefined,
       exactOut: false,
-      amount: leftoverXlm().toFixed(7),
+      amount: leftoverXlm()?.toFixed(7) ?? '',
     });
     setWillCloseAccount(true);
   };
@@ -314,7 +322,7 @@ export const PaymentForm = ({
     }
     if (!isPositiveAmount(paymentData.amount)) return 'Enter an amount (up to 7 decimals).';
     const available = getAvailableBalance(paymentData.asset, paymentData.assetIssuer);
-    if (toDecimal(paymentData.amount).gt(available)) {
+    if (available && toDecimal(paymentData.amount).gt(available)) {
       return `Only ${available.toFixed()} ${paymentData.asset} can be sent (after the minimum reserve and the other operations).`;
     }
     return null;
@@ -329,7 +337,7 @@ export const PaymentForm = ({
   const draftToOperation = (id: string): PaymentOperation => ({
     id,
     destination: paymentData.destination.trim(),
-    amount: willCloseAccount ? leftoverXlm().toFixed(7) : paymentData.amount,
+    amount: willCloseAccount ? leftoverXlm()?.toFixed(7) ?? '' : paymentData.amount,
     asset: paymentData.asset,
     assetIssuer: paymentData.assetIssuer,
     receiveAsset: isPathPayment(paymentData) ? paymentData.receiveAsset : undefined,
@@ -527,7 +535,9 @@ export const PaymentForm = ({
                     <span className="hidden sm:inline">Operation #{index + 1}</span>
                   </h3>
                   {compactPaymentFiatValues[payment.id] && (
-                    <span className="mr-1 text-[13px] text-muted-foreground">≈ {compactPaymentFiatValues[payment.id]}</span>
+                    <span className="mr-1 text-[13px] text-muted-foreground">
+                      {compactPaymentFiatValues[payment.id] === 'N/A' ? 'N/A' : `≈ ${compactPaymentFiatValues[payment.id]}`}
+                    </span>
                   )}
                   <Button
                     variant="outline"
@@ -616,10 +626,13 @@ export const PaymentForm = ({
                   amount={paymentData.amount}
                   availableAssets={destination.status === 'missing' ? availableAssets.filter((a) => a.code === 'XLM') : availableAssets}
                   recipientAssets={recipientAssets}
+                  // An account that does not exist yet really holds nothing; any other state says nothing
+                  hasRecipient={destination.status !== 'idle'}
+                  recipientBalancesKnown={destination.status === 'exists' || destination.status === 'missing'}
                   availableBalance={
-                    willCloseAccount
-                      ? leftoverXlm().toNumber()
-                      : getAvailableBalance(paymentData.asset, paymentData.assetIssuer).toNumber()
+                    (willCloseAccount
+                      ? leftoverXlm()
+                      : getAvailableBalance(paymentData.asset, paymentData.assetIssuer))?.toNumber() ?? null
                   }
                   fiatValue={fiatValue}
                   receiveAmount={paymentData.receiveAmount}

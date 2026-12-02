@@ -100,21 +100,24 @@ export const RATE_TOLERANCE_BPS = 500;
 export type RateCheck =
   /** No independent price for one of the tokens: the rate is the API's word alone. */
   | { status: 'unpriced' }
+  /** The price of one of the tokens could not be read: whether the rate holds is unknown. */
+  | { status: 'unavailable' }
   /** `shortfallBps`: how much less the output is worth than the input (negative when the quote beats the oracle). */
   | { status: 'ok' | 'off'; shortfallBps: number };
 
 export interface PricedLeg {
   raw: bigint;
   decimals: number;
-  /** USD price per unit, 0 when there is none. */
-  price: number;
+  /** USD price per unit, 0 when there is none, null when it could not be read. */
+  price: number | null;
 }
 
 /** Compare a quote's rate with independent USD prices of both tokens. */
 export const checkRate = (sell: PricedLeg, buy: PricedLeg): RateCheck => {
-  const priced = (leg: PricedLeg) => Number.isFinite(leg.price) && leg.price > 0;
-  if (!priced(sell) || !priced(buy)) return { status: 'unpriced' };
-  const value = (leg: PricedLeg) => new Decimal(leg.raw.toString()).div(new Decimal(10).pow(leg.decimals)).mul(leg.price);
+  const none = (leg: PricedLeg) => leg.price !== null && !(Number.isFinite(leg.price) && leg.price > 0);
+  if (none(sell) || none(buy)) return { status: 'unpriced' };
+  if (sell.price === null || buy.price === null) return { status: 'unavailable' };
+  const value = (leg: PricedLeg) => new Decimal(leg.raw.toString()).div(new Decimal(10).pow(leg.decimals)).mul(leg.price!);
   const valueIn = value(sell);
   if (valueIn.lte(0)) return { status: 'unpriced' };
   const shortfallBps = new Decimal(1).minus(value(buy).div(valueIn)).mul(10_000).toNumber();

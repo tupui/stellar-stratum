@@ -74,6 +74,20 @@ const contractExists = async (soroban: SorobanServer, contractId: string): Promi
 };
 
 /**
+ * What the operations of a bundle already plan to spend of an asset, or null when one of
+ * them is exact out: what it spends is only known once built.
+ */
+export const plannedOutflow = (
+  operations: Array<{ asset: string; assetIssuer?: string; amount: string; exactOut?: boolean }>,
+  code: string,
+  issuer?: string,
+): Decimal | null => {
+  const spending = operations.filter((op) => op.asset === code && (op.assetIssuer || '') === (issuer || ''));
+  if (spending.some((op) => op.exactOut)) return null;
+  return spending.reduce((sum, op) => sum.plus(op.amount || 0), new Decimal(0));
+};
+
+/**
  * A contract holds no trustline and takes no payment operation: it is paid by calling `transfer`
  * on the asset's contract, which the simulation checks against the live ledger. Such a
  * transaction holds that single operation and no memo.

@@ -7,7 +7,7 @@ vi.mock('@/lib/stellar', () => ({
   createHorizonServer: () => horizon,
   getNetworkPassphrase: (network: string) => (network === 'testnet' ? 'Test SDF Network ; September 2015' : 'Public Global Stellar Network ; September 2015'),
 }));
-const reflector = vi.hoisted(() => ({ getAssetPrice: vi.fn() }));
+const reflector = vi.hoisted(() => ({ lookupAssetPrice: vi.fn() }));
 vi.mock('@/lib/reflector', () => reflector);
 
 import { loadAccountSequence, oraclePrice, readSoroswapPool, readTokenDecimals, readTokenSymbol } from './onchain';
@@ -111,24 +111,26 @@ describe('loadAccountSequence', () => {
 
 describe('oraclePrice', () => {
   it('prices XLM and classic assets from Reflector, on mainnet only', async () => {
-    reflector.getAssetPrice.mockResolvedValue(0.3);
+    reflector.lookupAssetPrice.mockResolvedValue(0.3);
     await expect(oraclePrice('XLM', undefined, 'mainnet')).resolves.toBe(0.3);
-    expect(reflector.getAssetPrice).toHaveBeenLastCalledWith(undefined, undefined);
+    expect(reflector.lookupAssetPrice).toHaveBeenLastCalledWith(undefined, undefined);
     await expect(oraclePrice('USDC', 'GISSUER', 'mainnet')).resolves.toBe(0.3);
-    expect(reflector.getAssetPrice).toHaveBeenLastCalledWith('USDC', 'GISSUER');
-    reflector.getAssetPrice.mockClear();
+    expect(reflector.lookupAssetPrice).toHaveBeenLastCalledWith('USDC', 'GISSUER');
+    reflector.lookupAssetPrice.mockClear();
     await expect(oraclePrice('XLM', undefined, 'testnet')).resolves.toBe(0);
-    expect(reflector.getAssetPrice).not.toHaveBeenCalled();
+    expect(reflector.lookupAssetPrice).not.toHaveBeenCalled();
   });
 
-  it('is 0 when the oracle fails or does not answer in time', async () => {
-    reflector.getAssetPrice.mockRejectedValue(new Error('down'));
-    await expect(oraclePrice('XLM', undefined, 'mainnet')).resolves.toBe(0);
+  it('is 0 when there is no price, and unknown when the oracle fails or does not answer in time', async () => {
+    reflector.lookupAssetPrice.mockResolvedValue(0);
+    await expect(oraclePrice('FOO', 'GISSUER', 'mainnet')).resolves.toBe(0);
+    reflector.lookupAssetPrice.mockRejectedValue(new Error('down'));
+    await expect(oraclePrice('XLM', undefined, 'mainnet')).resolves.toBeNull();
     vi.useFakeTimers();
-    reflector.getAssetPrice.mockReturnValue(new Promise(() => {}));
+    reflector.lookupAssetPrice.mockReturnValue(new Promise(() => {}));
     const pending = oraclePrice('XLM', undefined, 'mainnet');
     await vi.advanceTimersByTimeAsync(8_000);
-    await expect(pending).resolves.toBe(0);
+    await expect(pending).resolves.toBeNull();
     vi.useRealTimers();
   });
 });

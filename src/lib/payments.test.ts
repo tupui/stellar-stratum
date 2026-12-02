@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Account, Address, Asset, Horizon, Keypair, MuxedAccount, Networks, StrKey, TransactionBuilder, scValToNative, type Transaction, type xdr } from '@stellar/stellar-sdk';
-import { buildPaymentTransaction, type MemoInput, type SorobanServer } from './payments';
+import { buildPaymentTransaction, plannedOutflow, type MemoInput, type SorobanServer } from './payments';
 
 const SOURCE = Keypair.random().publicKey();
 const FRIEND = Keypair.random().publicKey();
@@ -148,5 +148,19 @@ describe('merging an account with drained trustlines', () => {
     const merge = { destination: muxed(holder, '42'), amount: '0', asset: 'XLM', isAccountClosure: true };
     const xdr = await buildPaymentTransaction(merging, SOURCE, 'testnet', [merge], { type: 'text', value: '' });
     expect(decode(xdr).operations[0]).toMatchObject({ type: 'accountMerge', destination: merge.destination });
+  });
+});
+
+describe('what a bundle already spends', () => {
+  const op = (asset: string, amount: string, exactOut = false, assetIssuer?: string) => ({ asset, amount, exactOut, assetIssuer });
+
+  it('is a real zero when nothing spends the asset', () => {
+    expect(plannedOutflow([op('XLM', '5')], 'TEST', ISSUER)?.toString()).toBe('0');
+    expect(plannedOutflow([op('XLM', '5'), op('XLM', '2.5')], 'XLM')?.toString()).toBe('7.5');
+  });
+
+  it('is unknown when an exact-out payment spends it, not zero', () => {
+    expect(plannedOutflow([op('XLM', '5'), op('XLM', '', true)], 'XLM')).toBeNull();
+    expect(plannedOutflow([op('XLM', '', true)], 'TEST', ISSUER)?.toString()).toBe('0');
   });
 });

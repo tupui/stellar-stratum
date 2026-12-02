@@ -1,6 +1,6 @@
 import { Account, Address, BASE_FEE, Operation, TransactionBuilder, contract, rpc, scValToNative, type xdr } from '@stellar/stellar-sdk';
 import { appConfig } from '@/lib/appConfig';
-import { getAssetPrice } from '@/lib/reflector';
+import { lookupAssetPrice } from '@/lib/reflector';
 import { createHorizonServer, getNetworkPassphrase } from '@/lib/stellar';
 import { KNOWN_CONTRACTS, type NetworkId } from './registry';
 import { shortenAddress } from './tokens';
@@ -119,15 +119,15 @@ export const loadAccountSequence = async (account: string, network: NetworkId): 
 const PRICE_TIMEOUT_MS = 8_000;
 
 /**
- * USD price of XLM (no issuer) or a classic asset from the Reflector oracles, or
- * 0 when they have none or do not answer in time. Mainnet only.
+ * USD price of XLM (no issuer) or a classic asset from the Reflector oracles: 0 when they
+ * have none, null when they fail or do not answer in time. Mainnet only.
  */
-export const oraclePrice = async (code: string, issuer: string | undefined, network: NetworkId): Promise<number> => {
+export const oraclePrice = async (code: string, issuer: string | undefined, network: NetworkId): Promise<number | null> => {
   if (network !== 'mainnet') return 0;
-  const timeout = new Promise<number>((resolve) => setTimeout(() => resolve(0), PRICE_TIMEOUT_MS));
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), PRICE_TIMEOUT_MS));
   try {
-    return await Promise.race([getAssetPrice(issuer ? code : undefined, issuer), timeout]);
+    return await Promise.race([lookupAssetPrice(issuer ? code : undefined, issuer), timeout]);
   } catch {
-    return 0;
+    return null;
   }
 };

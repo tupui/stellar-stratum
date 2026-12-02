@@ -14,6 +14,14 @@ const decode = (current: MultisigConfig, next: MultisigConfig) => {
   return builder.setTimeout(0).build().operations as unknown as Array<Record<string, unknown>>;
 };
 
+describe('a cleared field', () => {
+  it('cannot be built, and is never read as 0', () => {
+    const blank = validateConfig(A, { signers: [{ key: A, weight: 1 }, { key: B, weight: NaN }], thresholds: thresholds(NaN, 1, 1) });
+    expect(blank.errors).toContain('Signer weights must be whole numbers from 0 to 255.');
+    expect(blank.errors).toContain('Low threshold must be a whole number from 0 to 255.');
+  });
+});
+
 describe('planConfigChange', () => {
   const current = { signers: [{ key: A, weight: 1 }, { key: B, weight: 1 }], thresholds: thresholds(1, 2, 2) };
 

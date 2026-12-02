@@ -84,7 +84,7 @@ describe('checkRate', () => {
     expect(checkRate(xlm(10_000_000n), usdc(3_000_000n))).toEqual({ status: 'ok', shortfallBps: 0 });
     const better = checkRate(xlm(10_000_000n), usdc(3_300_000n));
     expect(better.status).toBe('ok');
-    expect(better.status !== 'unpriced' && better.shortfallBps).toBeCloseTo(-1000);
+    expect('shortfallBps' in better && better.shortfallBps).toBeCloseTo(-1000);
     const slightlyWorse = checkRate(xlm(10_000_000n), usdc(2_880_000n));
     expect(slightlyWorse.status).toBe('ok');
   });
@@ -92,7 +92,7 @@ describe('checkRate', () => {
   it('flags a quote far below the oracle rate', () => {
     const skimmed = checkRate(xlm(10_000_000n), usdc(2_700_000n));
     expect(skimmed.status).toBe('off');
-    expect(skimmed.status !== 'unpriced' && skimmed.shortfallBps).toBeCloseTo(1000);
+    expect('shortfallBps' in skimmed && skimmed.shortfallBps).toBeCloseTo(1000);
     // Just past the tolerance.
     const edge = checkRate(xlm(10_000_000n), usdc(3_000_000n - 3_000_000n * BigInt(RATE_TOLERANCE_BPS + 1) / 10_000n));
     expect(edge.status).toBe('off');
@@ -104,6 +104,11 @@ describe('checkRate', () => {
     expect(checkRate(xlm(10_000_000n), nine)).toEqual({ status: 'ok', shortfallBps: 0 });
     // The same raw amount read at 7 decimals would be 100 times more.
     expect(checkRate(xlm(10_000_000n), { ...nine, raw: 3_000_000n })).toMatchObject({ status: 'off' });
+  });
+
+  it('is unavailable, not unpriced, when a price could not be read', () => {
+    expect(checkRate({ ...xlm(10_000_000n), price: null }, usdc(3_000_000n))).toEqual({ status: 'unavailable' });
+    expect(checkRate({ ...xlm(10_000_000n), price: null }, usdc(3_000_000n, 0))).toEqual({ status: 'unpriced' });
   });
 
   it('says so when a token has no independent price', () => {

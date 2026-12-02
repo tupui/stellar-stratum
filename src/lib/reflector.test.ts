@@ -4,19 +4,32 @@ import { appConfig } from './appConfig';
 
 // Oracle prices have 14 decimals: XLM at $0.20, USDC at $1.
 const requested: string[] = [];
+let oracleDown = false;
 vi.mock('./reflector-client', () => ({
   OracleClient: class {
     async getAssets() {
       return ['XLM', 'USDC'];
     }
     async getLastPrice(asset: string) {
+      if (oracleDown) throw new Error('RPC unreachable');
       requested.push(asset);
       return asset === 'XLM' ? 20_000_000_000_000n : asset === 'USDC' ? 100_000_000_000_000n : null;
     }
   },
 }));
 
-const { getAssetPrice } = await import('./reflector');
+const { getAssetPrice, lookupAssetPrice } = await import('./reflector');
+
+describe('an oracle that does not answer', () => {
+  it('is not the same as an asset with no price', async () => {
+    const eurc = 'GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2';
+    oracleDown = true;
+    await expect(lookupAssetPrice('EURC', eurc, 'mainnet')).rejects.toThrow('RPC unreachable');
+    expect(await getAssetPrice('EURC', eurc, 'mainnet')).toBe(0);
+    oracleDown = false;
+    expect(await lookupAssetPrice('EURC', eurc, 'mainnet')).toBe(0);
+  });
+});
 
 describe('getAssetPrice on testnet', () => {
   it('values XLM and Circle testnet USDC at their mainnet price', async () => {

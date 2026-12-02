@@ -138,13 +138,13 @@ const DecimalsNote = ({ token, decimals }: { token: Token | undefined; decimals:
   );
 };
 
-/** USD price of a token from the Reflector oracles; 0 when there is none, as for any contract that is not a Stellar Asset Contract. */
+/** USD price of a token from the Reflector oracles; 0 when there is none, as for any contract that is not a Stellar Asset Contract, null when it could not be read. */
 const priceOf = (token: Token, network: 'mainnet' | 'testnet') =>
   token.sac ? oraclePrice(token.code ?? '', token.issuer, network) : Promise.resolve(0);
 
 /** The same, for the form: undefined while loading. */
-const useOraclePrice = (token: Token | undefined, network: 'mainnet' | 'testnet'): number | undefined => {
-  const [prices, setPrices] = useState<Record<string, number>>({});
+const useOraclePrice = (token: Token | undefined, network: 'mainnet' | 'testnet'): number | null | undefined => {
+  const [prices, setPrices] = useState<Record<string, number | null>>({});
   const contract = token?.sac ? token.contract : '';
   const code = token?.code ?? '';
   const issuer = token?.issuer;
@@ -175,17 +175,21 @@ const percent = (bps: number) => `${(Math.abs(bps) / 100).toFixed(2)}%`;
 const rateRefusal = (shortfallBps: number) =>
   `This quote is ${percent(shortfallBps)} below the Reflector oracle price (the limit is ${percent(RATE_TOLERANCE_BPS)}). It will not be built: try a smaller amount or other routes.`;
 
-/** An API amount for display; 0 when the API sent something unreadable. */
-const readAmount = (value: unknown): bigint => {
+/** An API amount; null when the API sent something unreadable. */
+const readAmount = (value: unknown): bigint | null => {
   try {
     return apiAmount(value);
   } catch {
-    return 0n;
+    return null;
   }
 };
 
 /** Rounded for reading only, never for what gets signed. */
-const formatShort = (raw: bigint, decimals: number, places = 4) => Number(formatUnits(raw, decimals)).toFixed(places);
+const formatShort = (raw: bigint | null, decimals: number, places = 4) =>
+  raw === null ? 'N/A' : Number(formatUnits(raw, decimals)).toFixed(places);
+
+/** A wallet balance as read, or N/A where Horizon does not say. */
+const balanceText = (balance: number | null) => (balance === null ? 'N/A' : formatBalance(balance));
 
 const TokenIcon = ({ asset, size = 20 }: { asset: AssetInfo; size?: number }) => {
   const [failed, setFailed] = useState(false);
@@ -255,14 +259,19 @@ const SoroswapPanel = ({
         ? accountData?.balances.find((b) => b.asset_code === a.code && b.asset_issuer === a.issuer)
         : undefined;
 
-  const getAssetBalance = (a: Token): number => {
+  // Null when not known: the account is not loaded, or the token is a contract Horizon says nothing about.
+  // A classic asset without a trustline is a real 0.
+  const getAssetBalance = (a: Token): number | null => {
+    if (!accountData) return null;
     const entry = balanceLine(a);
-    return entry ? parseFloat(entry.balance) : 0;
+    if (entry) return parseFloat(entry.balance);
+    return a.contract === XLM_CONTRACT || (a.sac && a.issuer) ? 0 : null;
   };
 
   // What can be sold: the balance less open offers and, for XLM, the reserve and a fee margin
-  const getSpendable = (a: Token): Decimal => {
-    if (!accountData || !balanceLine(a)) return new Decimal(0);
+  const getSpendable = (a: Token): Decimal | null => {
+    if (getAssetBalance(a) === null || !accountData) return null;
+    if (!balanceLine(a)) return new Decimal(0);
     return a.contract === XLM_CONTRACT
       ? spendableBalance(accountData, 'XLM')
       : spendableBalance(accountData, a.code ?? '', a.issuer);
@@ -272,8 +281,8 @@ const SoroswapPanel = ({
   const lacksTrustline = (a: Token) =>
     !!accountData && a.sac && !!a.issuer && a.contract !== XLM_CONTRACT && !balanceLine(a);
 
-  // Only tokens the account actually holds can be swapped from
-  const fromAssets = accountData ? assets.filter((a) => getAssetBalance(a) > 0) : assets;
+  // Tokens the account is known to hold none of cannot be swapped from
+  const fromAssets = accountData ? assets.filter((a) => getAssetBalance(a) !== 0) : assets;
 
   const clearTransaction = () => onClearTransaction?.();
 
@@ -402,8 +411,8 @@ interface FormProps {
 
 interface SwapFormProps extends FormProps {
   fromAssets: Token[];
-  getAssetBalance: (asset: Token) => number;
-  getSpendable: (asset: Token) => Decimal;
+  getAssetBalance: (asset: Token) => number | null;
+  getSpendable: (asset: Token) => Decimal | null;
   lacksTrustline: (asset: Token) => boolean;
 }
 
@@ -472,9 +481,9 @@ const SwapForm = ({
   const decimalsReady = typeof inDecimals === 'number' && typeof outDecimals === 'number';
   const priceIn = useOraclePrice(selectedIn, network);
   const priceOut = useOraclePrice(selectedOut, network);
-  const inBalance = selectedIn ? getAssetBalance(selectedIn) : 0;
-  const outBalance = selectedOut ? getAssetBalance(selectedOut) : 0;
-  const inSpendable = selectedIn ? getSpendable(selectedIn) : new Decimal(0);
+  const inBalance = selectedIn ? getAssetBalance(selectedIn) : null;
+  const outBalance = selectedOut ? getAssetBalance(selectedOut) : null;
+  const inSpendable = selectedIn ? getSpendable(selectedIn) : null;
   const needsTrustline = !!selectedOut && lacksTrustline(selectedOut);
 
   const exactIn = independentField === 'sell';
@@ -483,10 +492,12 @@ const SwapForm = ({
   const slippage = /^\d+$/.test(slippageBps) ? Number(slippageBps) : NaN;
   const slippageValid = slippage >= 1 && slippage <= MAX_SLIPPAGE_BPS;
   // The most of the sold token this account can spend, in contract units
-  const spendableRaw = typeof inDecimals === 'number'
-    ? parseUnits(inSpendable.toDecimalPlaces(inDecimals, Decimal.ROUND_DOWN).toFixed(), inDecimals) ?? 0n
-    : 0n;
-  const spendableText = `${typeof inDecimals === 'number' ? formatUnits(spendableRaw, inDecimals) : '0'} ${selectedIn ? tokenLabel(selectedIn) : ''}`;
+  const spendableRaw = inSpendable && typeof inDecimals === 'number'
+    ? parseUnits(inSpendable.toDecimalPlaces(inDecimals, Decimal.ROUND_DOWN).toFixed(), inDecimals)
+    : null;
+  const spendableText = spendableRaw !== null && typeof inDecimals === 'number'
+    ? `${formatUnits(spendableRaw, inDecimals)} ${selectedIn ? tokenLabel(selectedIn) : ''}`
+    : 'N/A';
 
   const sanitizeAmount = (raw: string) => {
     let s = raw.replace(/[^0-9.]/g, '');
@@ -567,7 +578,7 @@ const SwapForm = ({
     : { quoted: null, problem: '' };
 
   // The quoted rate against independent oracle prices; null while those load
-  const rateOf = (q: CheckedQuote, pIn: number, pOut: number): RateCheck | null =>
+  const rateOf = (q: CheckedQuote, pIn: number | null, pOut: number | null): RateCheck | null =>
     decimalsReady
       ? checkRate({ raw: q.amountIn, decimals: inDecimals, price: pIn }, { raw: q.amountOut, decimals: outDecimals, price: pOut })
       : null;
@@ -575,7 +586,8 @@ const SwapForm = ({
 
   // The most this swap may take from the account: the typed amount, or the bound when buying
   const mostSold = quoted ? (exactIn ? quoted.amountIn : quoted.bound) : null;
-  const overSpendable = mostSold !== null && mostSold > spendableRaw;
+  // An unknown balance is not judged: simulation and the network refuse what the account cannot cover
+  const overSpendable = mostSold !== null && spendableRaw !== null && mostSold > spendableRaw;
 
   const handleBuild = async () => {
     if (!quote || !typedAmount || !selectedIn || !selectedOut || !decimalsReady) return;
@@ -602,7 +614,7 @@ const SwapForm = ({
       }
 
       const most = exactIn ? bounds.amountIn : bounds.bound;
-      if (most > spendableRaw) {
+      if (spendableRaw !== null && most > spendableRaw) {
         throw new Error(
           `This swap can sell up to ${formatUnits(most, inDecimals)} ${tokenLabel(selectedIn)}, more than the ${spendableText} this account can spend.`,
         );
@@ -613,6 +625,10 @@ const SwapForm = ({
       if (editsRef.current !== at) return;
       const quotedRate = rateOf(bounds, pIn, pOut);
       if (quotedRate?.status === 'off') throw new Error(rateRefusal(quotedRate.shortfallBps));
+      // A rate shown as checked is not built unchecked
+      if (quotedRate?.status === 'unavailable' && rate?.status === 'ok') {
+        throw new Error('The Reflector oracle did not answer, so this rate could not be checked again. Build again in a moment.');
+      }
 
       const [buildResponse, sequence] = await Promise.all([
         soroswapSDK.build({ quote: current, from: accountPublicKey }, getSoroswapNetwork(network)),
@@ -666,7 +682,7 @@ const SwapForm = ({
   const charged = !!quote && quote.platform !== SupportedPlatforms.ROUTER;
   // Tokens the oracle has no price for: the quoted rate then rests on the API alone
   const unpriced = rate?.status === 'unpriced'
-    ? [priceIn ? undefined : selectedIn, priceOut ? undefined : selectedOut].filter((t): t is Token => !!t)
+    ? [priceIn === 0 ? selectedIn : undefined, priceOut === 0 ? selectedOut : undefined].filter((t): t is Token => !!t)
     : [];
 
   return (
@@ -722,10 +738,10 @@ const SwapForm = ({
             <button
               type="button"
               className="text-xs text-muted-foreground hover:text-foreground disabled:hover:text-muted-foreground"
-              disabled={inSpendable.lte(0) || typeof inDecimals !== 'number'}
-              onClick={() => handleTypeSell(inSpendable.toDecimalPlaces(inDecimals ?? 0, Decimal.ROUND_DOWN).toFixed())}
+              disabled={!inSpendable || inSpendable.lte(0) || typeof inDecimals !== 'number'}
+              onClick={() => inSpendable && handleTypeSell(inSpendable.toDecimalPlaces(inDecimals ?? 0, Decimal.ROUND_DOWN).toFixed())}
             >
-              Balance: <span className="font-mono">{formatBalance(inBalance)}</span>{inSpendable.gt(0) ? ' · MAX' : ''}
+              Balance: <span className="font-mono">{balanceText(inBalance)}</span>{inSpendable?.gt(0) ? ' · MAX' : ''}
             </button>
           )}
         </div>
@@ -750,7 +766,7 @@ const SwapForm = ({
                   <div className="flex items-center gap-2 min-w-[220px]">
                     <TokenIcon asset={a} />
                     <span className="font-medium">{tokenLabel(a)}</span>
-                    <span className="ml-auto font-mono text-xs text-muted-foreground">{formatBalance(getAssetBalance(a))}</span>
+                    <span className="ml-auto font-mono text-xs text-muted-foreground">{balanceText(getAssetBalance(a))}</span>
                   </div>
                 </SelectItem>
               ))}
@@ -785,7 +801,7 @@ const SwapForm = ({
           <Label className="text-xs text-muted-foreground">You buy</Label>
           {selectedOut && (
             <span className="text-xs text-muted-foreground">
-              Balance: <span className="font-mono">{formatBalance(outBalance)}</span>
+              Balance: <span className="font-mono">{balanceText(outBalance)}</span>
             </span>
           )}
         </div>
@@ -882,7 +898,7 @@ const SwapForm = ({
             )}
             <div className="flex justify-between">
               <span className="text-muted-foreground">Price impact</span>
-              <span className="font-mono">{quote.priceImpactPct}%</span>
+              <span className="font-mono">{Number.isFinite(parseFloat(String(quote.priceImpactPct))) ? `${quote.priceImpactPct}%` : 'N/A'}</span>
             </div>
             {charged && (
               <div className="flex justify-between">
@@ -898,12 +914,18 @@ const SwapForm = ({
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Rate vs Reflector oracle</span>
                 <span className="font-mono">
-                  {rate === null ? '…' : rate.status === 'unpriced' ? 'no price' : `${percent(rate.shortfallBps)} ${rate.shortfallBps > 0 ? 'below' : 'above'}`}
+                  {rate === null ? '…' : rate.status === 'unpriced' ? 'no price' : rate.status === 'unavailable' ? 'N/A' : `${percent(rate.shortfallBps)} ${rate.shortfallBps > 0 ? 'below' : 'above'}`}
                 </span>
               </div>
             )}
             {quoteProblem && <p className="text-xs text-destructive">{quoteProblem}</p>}
             {rate?.status === 'off' && <p className="text-xs text-destructive">{rateRefusal(rate.shortfallBps)}</p>}
+            {rate?.status === 'unavailable' && (
+              <p className="text-xs text-warning">
+                The Reflector oracle did not answer, so nothing independent checks this rate: it comes from the Soroswap
+                API alone. Compare the amounts with another source before you build.
+              </p>
+            )}
             {unpriced.length > 0 && (
               <p className="text-xs text-warning">
                 The Reflector oracle has no price for {unpriced.map(tokenLabel).join(' or ')}, so nothing independent
@@ -919,7 +941,8 @@ const SwapForm = ({
         <Button
           className="w-full"
           onClick={handleBuild}
-          disabled={loading || isTransactionBuilt || !quoted || overSpendable || rate?.status === 'off'}
+          // Not while the oracle is still being asked: what the check says is shown before anything is built
+          disabled={loading || isTransactionBuilt || !quoted || overSpendable || rate === null || rate.status === 'off'}
         >
           {loading && <Spinner />}
           Build Swap Transaction
@@ -970,7 +993,7 @@ const AddLiquidityForm = ({ assets, network, accountPublicKey, onBuild, isBuildi
   // With reserves, amount B follows the pool price exactly as the router computes it
   const rawB = typeof decimalsB !== 'number' || !current?.state
     ? null
-    : reserves ? (rawA ? (rawA * reserves.b) / reserves.a : null) : parseUnits(amountB, decimalsB);
+    : reserves ? (rawA !== null ? (rawA * reserves.b) / reserves.a : null) : parseUnits(amountB, decimalsB);
   const amountBDisplay = reserves ? (rawB !== null && typeof decimalsB === 'number' ? formatUnits(rawB, decimalsB) : '') : amountB;
 
   const changed = () => {
@@ -1158,7 +1181,8 @@ const AddLiquidityForm = ({ assets, network, accountPublicKey, onBuild, isBuildi
 // --- Remove Liquidity Sub-Form ---
 
 const RemoveLiquidityForm = ({ assets, network, accountPublicKey, onBuild, isBuilding, isTransactionBuilt, onError, onInputChange }: FormProps) => {
-  const [positions, setPositions] = useState<UserPositionResponse[]>([]);
+  // Null until read, and when the read failed: not the same as holding none
+  const [positions, setPositions] = useState<UserPositionResponse[] | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [lpAmount, setLpAmount] = useState('');
   const [isLoadingPositions, setIsLoadingPositions] = useState(false);
@@ -1169,6 +1193,8 @@ const RemoveLiquidityForm = ({ assets, network, accountPublicKey, onBuild, isBui
     const fetchPositions = async () => {
       setIsLoadingPositions(true);
       onError('');
+      setPositions(null);
+      setSelectedIndex(null);
       try {
         const result = await soroswapSDK.getUserPositions(
           accountPublicKey,
@@ -1189,10 +1215,10 @@ const RemoveLiquidityForm = ({ assets, network, accountPublicKey, onBuild, isBui
 
   const decimalsOf = (contract: string) => assets.find((a) => a.contract === contract)?.decimals ?? 7;
 
-  const selectedPosition = selectedIndex !== null ? positions[selectedIndex] : null;
-  const held = selectedPosition ? readAmount(selectedPosition.userPosition) : 0n;
+  const selectedPosition = selectedIndex !== null ? positions?.[selectedIndex] ?? null : null;
+  const held = selectedPosition ? readAmount(selectedPosition.userPosition) : null;
   const liquidity = parseUnits(lpAmount, SHARE_DECIMALS);
-  const validLiquidity = liquidity !== null && liquidity > 0n && liquidity <= held;
+  const validLiquidity = liquidity !== null && liquidity > 0n && held !== null && liquidity <= held;
 
   const updateLpAmount = (value: string) => {
     setLpAmount(value);
@@ -1201,7 +1227,7 @@ const RemoveLiquidityForm = ({ assets, network, accountPublicKey, onBuild, isBui
   };
 
   const handleBuild = async () => {
-    if (!selectedPosition || !validLiquidity) return;
+    if (!selectedPosition || !validLiquidity || held === null) return;
     const at = editsRef.current;
     onError('');
     setIsBuildingTx(true);
@@ -1255,6 +1281,14 @@ const RemoveLiquidityForm = ({ assets, network, accountPublicKey, onBuild, isBui
         <Spinner />
         <span className="text-sm">Loading positions...</span>
       </div>
+    );
+  }
+
+  if (!positions) {
+    return (
+      <Card className="border-dashed">
+        <CardContent className="pt-6 text-center text-muted-foreground text-sm">Liquidity positions: N/A</CardContent>
+      </Card>
     );
   }
 
@@ -1314,7 +1348,8 @@ const RemoveLiquidityForm = ({ assets, network, accountPublicKey, onBuild, isBui
               variant="ghost"
               size="sm"
               className="h-6 text-xs px-2"
-              onClick={() => updateLpAmount(formatUnits(held, SHARE_DECIMALS))}
+              disabled={held === null}
+              onClick={() => held !== null && updateLpAmount(formatUnits(held, SHARE_DECIMALS))}
             >
               Max: {formatShort(held, SHARE_DECIMALS)}
             </Button>
@@ -1327,7 +1362,7 @@ const RemoveLiquidityForm = ({ assets, network, accountPublicKey, onBuild, isBui
             min="0"
             step="0.0000001"
           />
-          {lpAmount && !validLiquidity && (
+          {lpAmount && !validLiquidity && held !== null && (
             <p className="text-xs text-destructive">
               Enter up to your position, with at most {SHARE_DECIMALS} decimal places.
             </p>

@@ -17,6 +17,10 @@ the browser and has no server of its own.
   Soroswap or DeFindex API is checked against the request before it can be signed.
 - Signatures are counted only when they verify against the transaction, for every account involved and
   at the threshold its operations need.
+- A value that is unknown is carried as `null`, never as 0, and nothing is decided as if it were 0. A
+  check against an unknown balance is left to the network, a withdrawal from an unknown position is not
+  built, and a swap whose rate the screen showed as checked against the Reflector oracle is not built
+  when the oracle stops answering.
 - Co-signers exchange a partly signed transaction through Refractor or through QR codes. The `/sign`
   page signs on an offline device.
 - A call that needs an authorization entry signed by another address is refused. Collecting these
